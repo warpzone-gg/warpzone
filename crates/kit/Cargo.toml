@@ -1,0 +1,46 @@
+[package]
+name = "warpzone-kit"
+description = "Warpzone baseline helpers for games: seats and resilient multiplayer, account picker, controller glyphs, sync flow, warp mode, common settings, bot ratings, achievements, replays, spectators, languages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# TLS crypto, passed on to warpzone-core: see its Cargo.toml. The kit itself
+# has no networking of its own; it uses core for the catalog and the paths.
+[features]
+default = ["ring", "core-sync"]
+ring = ["warpzone-core/ring"]
+pure-rust-crypto = ["warpzone-core/pure-rust-crypto"]
+# The real account and sync stores on warpzone-core's `accounts` and `sync`
+# modules (module `core_store`). On by default; off leaves only the traits
+# for games that bring their own stores.
+core-sync = []
+
+[dependencies]
+warpzone-core.workspace = true
+warpzone-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+thiserror.workspace = true
+log.workspace = true
+# Chunks of `.wzreplay` files. Pure Rust like everything else here: games build
+# the kit without a C compiler (`pure-rust-crypto`). The frames are standard zstd.
+ruzstd = "0.9"
+# `i18n`: Project Fluent, and the system's language.
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+sys-locale = "0.3"
+
+# Android: switching games sends the launcher an intent (warp::android).
+[target.'cfg(target_os = "android")'.dependencies]
+jni-sys = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

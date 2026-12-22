@@ -1,0 +1,33 @@
+[package]
+name = "__GAME_KEY__"
+version = "0.0.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# `game` is the whole game: the binary on the desktop calls into it, and on
+# Android it is libgame.so, started by the activity in android/.
+[lib]
+name = "game"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "__GAME_KEY__"
+path = "src/main.rs"
+
+[dependencies]
+warpzone-kit = { path = "../warpzone/crates/kit" }
+warpzone-core = { path = "../warpzone/crates/core" }
+winit = { version = "0.30", features = ["android-native-activity"] }
+softbuffer = "0.4"
+ab_glyph = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# A workspace of its own, also while this file sits in the platform's repository.
+[workspace]

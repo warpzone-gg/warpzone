@@ -1,0 +1,5 @@
+# Signed files: verified byte for byte, so never converted to CRLF on checkout.
+known_servers.json -text
+known_servers.json.minisig -text
+known_servers.pub -text
+dev/known-servers-dev.pub -text

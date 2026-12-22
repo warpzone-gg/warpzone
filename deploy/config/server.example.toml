@@ -1,0 +1,109 @@
+# Warpzone server configuration. Every option: docs/self-hosting.md#configuration
+
+# Shown on the website and returned by /api/v1/info.
+name = "Warpzone"
+
+# Public HTTPS URL of this instance (your reverse proxy terminates TLS).
+public_url = "https://warpzone.example.org"
+
+# The daemon listens on loopback; a reverse proxy forwards to it.
+http_listen = "127.0.0.1:2998"
+
+# One dual-stack UDP socket for STUN, hole-punch coordination and the relay.
+# It must be reachable from the internet on both IPv4 and IPv6 if you can.
+udp_listen = "[::]:3478"
+
+# Public UDP addresses clients should use. Leave empty to derive it from
+# public_url's host name. List literal addresses when the host name has no
+# AAAA record but the machine has IPv6 (clients then still learn their IPv6).
+udp_public = []
+
+data_dir = "/data"
+games_dir = "/config/games"
+staff_file = "/config/staff.toml"
+
+# Behind your own reverse proxy: take the client address from X-Forwarded-For.
+trust_forwarded_for = true
+
+# Optional: plain-text POST for every mod submission and report (any
+# push-notification topic that takes a plain POST works).
+# notify_url = "https://push.example.org/your-private-topic"
+
+# Optional: the server's own faults (500s, failed background jobs, panics) as
+# JSON POSTs with the project, "kind":"bug", "title", "detail" and "source"
+# (docs/self-hosting.md). Keep the URL private.
+# Optional: player feedback (crashes, problems, ideas) is always kept in the
+# database; with a url each new report is also POSTed there as JSON.
+# [feedback]
+# url = "https://example.org/your-private-report-endpoint"
+# project = "warpzone"                   # Warpzone itself
+# projects = { my-game-port = "my-game" } # game id -> project (default: the game id)
+
+# [fault_reports]
+# url = "https://example.org/your-private-report-endpoint"
+# project = "warpzone"
+
+# Optional: game descriptors and art from GitHub, merged with games_dir (local
+# files win). A descriptor committed there is live within minutes.
+# [catalog]
+# github = "warpzone-gg/warpzone"
+# branch = "main"
+# path = "games"
+# refresh_minutes = 5
+# files = ["example-org/my-game/packaging/warpzone/my-game.toml"]
+
+# Optional: linked from every page footer.
+# legal_url = "https://example.org/imprint"
+
+# Behind a proxy that sends `X-Warpzone-View: public` to visitors who have not
+# signed in (docs/self-hosting.md#a-private-instance), they get a public start
+# page instead: the library, what it offers, the recommended features and which
+# game implements which. These games are in its table (unset: all of them).
+# public_games = ["demo"]
+
+# Where the website points for source and documentation.
+source_url = "https://github.com/warpzone-gg/warpzone"
+
+# Download buttons for the launcher on the start page.
+[launcher]
+github = "warpzone-gg/warpzone"
+prerelease = true
+checksums = "SHA256SUMS"
+assets = { appimage = "warpzone-launcher-*-x86_64.AppImage", linux = "warpzone-launcher-*-linux-x86_64.tar.gz", deck = "warpzone-launcher-*-linux-x86_64.tar.gz", windows = "warpzone-launcher-*-windows-x86_64.zip", android = "warpzone-launcher-*-android.apk", macos = "warpzone-launcher-*-macos-universal.tar.gz" }
+
+# Working together with other Warpzone servers: rooms, codes and invites
+# across servers, players of other servers join as guests name@their-server.
+# Seeds default to the servers in known_servers.json. docs/federation.md
+[federation]
+enabled = true
+# seeds = ["https://warpzone.gg"]
+
+[limits]
+max_room_players = 64
+max_metadata_bytes = 1024
+rooms_per_account = 3
+mod_store_gb = 10
+relay_kbps = 2000
+relay_total_mbps = 100
+registrations_per_ip_per_day = 5
+logins_per_ip_per_minute = 30
+code_guesses_per_ip_per_minute = 10
+uploads_per_account_per_day = 10
+reports_per_account_per_day = 20
+max_replay_kb = 512
+# Match replays (.wzreplay files players upload). Keep your reverse proxy's body
+# limit above max_match_replay_kb.
+max_match_replay_kb = 20480
+replay_quota_mb = 512
+replays_per_account_per_day = 50
+replay_store_gb = 10
+# Friends.
+max_friends = 200
+friend_requests_per_hour = 20
+
+# Settings, progress and savegames players sync to their accounts.
+[sync]
+blob_quota_mb = 64
+blob_max_mb = 32
+writes_per_minute = 60
+blob_uploads_per_hour = 60

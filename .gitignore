@@ -1,0 +1,12 @@
+/target/
+/.toolchain/
+/build/
+/dist/
+/.cache/
+/notices/
+*.swp
+__pycache__/
+/examples/c/players
+/examples/c/kit
+/examples/c/echo
+/examples/c/seamless

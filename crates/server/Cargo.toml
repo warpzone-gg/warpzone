@@ -1,0 +1,55 @@
+[package]
+name = "warpzone-server"
+description = "Warpzone server: rooms, NAT traversal and relay, ladder, leaderboards, mod archive, website"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "warpzone-server"
+path = "src/main.rs"
+
+# TLS crypto for HTTPS (all other crypto is pure Rust already): `ring` (C and
+# assembly, the default) or `pure-rust-crypto` (RustCrypto, no C compiler
+# needed; wins when both are on). docs/development.md, "Pure-Rust crypto".
+[features]
+default = ["ring"]
+ring = ["ureq/rustls", "warpzone-core/ring"]
+pure-rust-crypto = ["dep:rustls-rustcrypto", "warpzone-core/pure-rust-crypto"]
+
+[dependencies]
+warpzone-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+semver.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+rand.workspace = true
+ed25519-dalek.workspace = true
+log.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs", "io-util", "signal"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "multipart", "matched-path"] }
+tokio-util = { version = "0.7", features = ["io"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+socket2 = "0.6"
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
+rustls-rustcrypto = { version = "0.0.2-alpha", optional = true }
+# The catalog: GitHub tarballs of the descriptor directory.
+tar = { version = "0.4", default-features = false }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# The website's languages, in the same catalog format as the launcher.
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+
+[dev-dependencies]
+blake2 = "0.10"
+tempfile = "3"
+warpzone-core.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

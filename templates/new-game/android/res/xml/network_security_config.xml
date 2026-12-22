@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Previews reach the LAN server over plain HTTP: that one address and nothing
+     else. Before a public release this goes, and the game talks HTTPS only. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.178.10</domain>
+    </domain-config>
+</network-security-config>

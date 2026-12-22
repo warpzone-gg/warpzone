@@ -1,0 +1,506 @@
+# Game descriptors
+
+A descriptor is one TOML file per game, `games/<id>.toml` on the server
+(`games_dir` in its configuration). It tells the server, the website and the
+launcher everything they need — what the game supports, how to install and
+start it, what original files it needs, what its mod categories are called.
+The server never needs to know how the game works.
+
+The server re-reads the directory within a minute of a change; invalid files
+are skipped with a log line. Servers with a [`[catalog]`](self-hosting.md#configuration)
+also fetch the descriptors from this repository's `games/` (and single files
+from game repositories) every few minutes, so a descriptor merged into
+`main` is live without a deploy; `GET /api/v1/catalog` shows what was
+accepted and why a file was not. Check them with:
+
+```sh
+warpzone-server check-games games      # or: cargo run -p warpzone-server -- check-games games
+```
+
+The Rust definition is [`crates/protocol/src/descriptor.rs`](../crates/protocol/src/descriptor.rs).
+Real examples: [`games/`](../games).
+
+## Adding a game
+
+1. Copy a similar descriptor, pick an id (2–40 characters of `a-z 0-9 -`,
+   also the file name).
+2. Fill in `[install]` and `[launch]` from your release layout.
+3. Add `[rooms]`, `[[ladder]]`, `[[leaderboards]]`, `[mods]` for what the game
+   implements — or `[tier0]` if the launcher should run its lobby.
+4. Add `[[data]]` if players must bring original files.
+5. Fill in [`[features]`](#features): what the game supports of the baseline.
+6. Fill in [`[provenance]`](#provenance) if you want to state how the engine was made; it is optional, and checked when present.
+7. Validate, then open a pull request (or drop it into your own instance).
+
+On a private instance, `scripts/new-game.sh` writes the descriptor and
+`wz publish --descriptor` delivers it.
+
+Third-party games are welcome: set `third_party = true` (the website shows a
+badge), point `[install]` at their releases, and use `[tier0]` if they can be
+started into a network game from a file or arguments.
+
+## Top level
+
+| Key | Type | Meaning |
+|---|---|---|
+| `id` | string | stable id, = file name |
+| `name` | string | display name |
+| `tagline` | string | one line for tiles and cards |
+| `description` | string | paragraphs (blank line between) for the game page |
+| `homepage` | URL | project page |
+| `art` | URL | banner image for the website card (else a generated gradient) |
+| `accent` | `#rrggbb` | accent colour of cards and generated artwork |
+| `motif` | string | generated artwork style: `arena`, `blocks`, `castle`, `crypt`, `pipes`, `ruins`, `tanks`, `waves` (default) |
+| `tile` | — | not written in a descriptor: the server sets it in the API's catalog when it hosts a launcher-only tile for the game (`wz tile`), and drops it from descriptor files. Launchers show that tile ahead of SteamGridDB's |
+| `steamgriddb` | integer | the game's [SteamGridDB](https://www.steamgriddb.com) id (`steamgriddb.com/game/<id>`): the launcher's library tile shows its best portrait grid, looked up at run time and cached; players can pick another. Without it, the tile is generated |
+| `tier` | 0–3 | integration [tier](integration.md#tiers) the game implements today; online/ranked/mod badges show only from tier 2 |
+| `local_players` | number | players on one machine with controllers — the controller icon in the library and on the website (the [`[features]`](#features) checklist has its own, baseline-oriented `local_players`) |
+| `third_party` | bool | not made by this project |
+| `status` | string | badge such as `preview`, `in development` |
+| `requires` | string | what players must bring, shown before installing |
+| `hidden` | bool | not listed (still served by id) |
+| `season` | `monthly` \| `quarterly` \| `yearly` | ladder season length (default quarterly) |
+
+## `[install]` — where releases come from
+
+```toml
+[install]
+github = "owner/repo"
+prerelease = true                 # offer prereleases when there is no full release
+checksums = "SHA256SUMS"          # checksum file in the release (optional)
+minisign_key = "RWQ..."           # optional: require <asset>.minisig signatures
+unpack = "extract"                # extract (default: .tar.gz / .zip) or file
+assets = { linux = "game-*-linux-x86_64.tar.gz", deck = "game-*-linux-x86_64.tar.gz", windows = "game-*-windows-x86_64.zip", portmaster = "game-*-portmaster.zip" }
+```
+
+Asset patterns use `*`. Platforms: `linux`, `windows`, `macos` (one build
+for Apple Silicon and Intel, normally universal; servers before 0.1.11
+reject the key), `deck` (falls back to `linux`), `portmaster` (download button only), `android` (an APK: the
+[Android launcher](launcher.md#android) shows only games that have one, and
+installs it through Android's package installer; servers before 0.1.6 reject
+the key). The launcher verifies every
+download against **GitHub's own SHA-256 digest** of the asset (or the
+checksum file), never against the Warpzone server, and with `minisign_key`
+also against a signature.
+
+### Hosted releases
+
+```toml
+[install]
+hosted = true                     # the server keeps the files; github is optional, and unused
+prerelease = true                 # versions marked prerelease count as newest
+assets = { linux = "game-*-linux-x86_64.tar.gz", android = "game-*-android.apk" }
+```
+
+The releases of a hosted game live on the Warpzone server itself, for private
+instances and games whose repository is private: `wz publish` ([cli](cli.md#publishing))
+puts them there, and no call goes to GitHub. Patterns and `unpack` work as above;
+`checksums` is not used. The newest release is the highest
+[semver](https://semver.org) version; prereleases count only with
+`prerelease = true`. A published version never changes. **Only the newest
+release keeps its files** (2026-11-24, the request: "immer nur die neueste Version
+vom Launcher und allen Spielen verfügbar …, damit nicht so viel Platz verbraucht
+wird. Das Change Log muss aber weiterhin mindestens die letzten 10 Releases
+abdecken"): when a version is published (and at every release check, every 15
+minutes and at start) the server deletes the assets of every older one and keeps
+its `release.json` — notes, name, date — so the changelog still lists the last 10
+releases. Kept besides the newest: the newest stable one while prereleases do not
+count. An older version then answers `/releases/{version}` without assets, and
+its downloads `404`; a replay of an older build plays only where that build is
+still installed.
+
+**A hosted release trusts the server.** The launcher verifies each download against
+the SHA-256 the server states. That catches damage in transit, but whoever controls
+the server controls what players run, unlike GitHub-hosted releases, whose
+digest comes from GitHub. With `minisign_key` the launcher still requires a
+valid `<asset>.minisig` (upload it as one more asset), checked against a key in
+the descriptor, which is only as trustworthy as the server sending it.
+The Android launcher does not check signatures. Servers before 0.3.1 refuse
+`hosted`; clients before 0.3.1 get the game without its `[install]`.
+
+## `[launch]` — starting the game
+
+```toml
+[launch]
+exec = { linux = "game/run.sh", deck = "game/run.sh", windows = "game/Game.exe" }
+args = []                                   # always passed
+join = ["--warpzone-join", "{room}"]        # tier ≥ 1
+host = ["--warpzone-host"]                  # tier ≥ 2
+import = []                                 # the game's own first-start importer
+```
+
+`exec` is relative to the install directory; a `*` matches one path segment
+(versioned top-level folders). The launcher sets `WARPZONE_LAUNCHED=1` and
+`WARPZONE_SERVER` in the game's environment.
+
+On Android, `exec.android` is the game's **package name**
+(`exec = { ..., android = "org.babaport" }`): the Android launcher uses it to
+see whether the game is installed and which version, and to start it. `join`
+and `host` arrive as the string-array extra `warpzone.args` of the launch
+intent (plus `warpzone.launched = true` and `warpzone.server`), see
+[integration](integration.md#android).
+
+## `[rooms]`
+
+```toml
+[rooms]
+max_players = 4
+presets = [{ id = "ffa", label = "free-for-all" }, { id = "2v2", label = "2 vs 2" }]
+display = [{ key = "map", label = "Map" }, { key = "mode", label = "Mode" }]
+```
+
+Presets name rooms ("Alex's 2 vs 2"). `display` lists the metadata keys the
+browser and website show, in order, with their labels. Keys are 1–32
+characters of `a-z 0-9 _ - .`.
+
+## `[[ladder]]` and `[[leaderboards]]`
+
+```toml
+[[ladder]]
+id = "2v2"
+title = "2 vs 2"
+teams = 2
+team_size = 2        # default 1; teams × team_size ≤ 16
+
+[[leaderboards]]
+id = "any"
+title = "Full game, any%"
+kind = "time"        # time (ms, lower wins) | score (higher wins) | count (lower wins)
+seasonal = true      # also keep per-season boards (all-time is always kept)
+
+[[leaderboards]]
+id = "moves"
+title = "Fewest moves"
+kind = "count"
+per_key = true       # a family: boards moves.<key> (key 1–48 of a-z 0-9 _ - .),
+                     # made on their first score, e.g. moves.w1.l3 per level
+```
+
+No other board's id may start with a family's `<id>.`.
+
+## `[mods]`
+
+```toml
+[mods]
+categories = [{ id = "level", label = "Levels", description = "optional" }]
+max_size_mb = 50          # per archive
+contains_code = false     # mods can contain scripts/DLLs: warn players
+install = "archive"       # archive (keep the file) | extract (unpack it)
+mounts = { level = "levels" }   # tier 0: link active mods into these folders
+loads_active = false      # the game loads <home>/mods/<game>/active.lock.json itself
+```
+
+See [mods.md](mods.md).
+
+## `[[data]]` — original game files
+
+For engines and ports that need the player's own copy of a game. The launcher
+searches Steam libraries (including Proton prefixes), GOG/Heroic/Lutris/Wine
+installs, the Downloads folder, the Desktop and mounted discs, checks what it
+finds against known fingerprints **before downloading the engine**, offers
+buy and free links, and hands the files over.
+
+```toml
+[[data]]
+id = "rom"
+label = "Example Game ROM (World, Rev A / v1.1)"
+description = "Shown to the player."
+files = ["*example game*.gb", "example.gb"]     # what identifies a source
+steam = ["Folder Under steamapps/common"]
+gog = ["GOG Folder Name"]
+downloads = true          # search Downloads/Desktop (default true)
+discs = true              # search mounted discs (default true)
+buy = [{ label = "GOG.com", url = "https://..." }]
+free = [{ label = "Shareware", url = "https://..." }]
+import_args = ["--rom", "{path}"]     # hand-over A: start the game with these once
+copy_to = "~/.local/share/game/data"  # hand-over B: copy it here ({install} = install dir)
+copy = ["base/assets*.pk3", "*.cfg", "!base/jk2config.cfg"]   # which files of a found folder are copied
+present = ["~/.local/share/game/data/DATA"]   # already in place → don't ask
+optional = false          # true: nice to have (e.g. sound), never blocks installing
+android_zip = false       # true: on Android a folder from another device arrives as one <folder>.zip
+known = [
+  { label = "World, Rev A (v1.1)", size = 65536, sha1 = "…", sha256 = "…" },
+  { label = "v1.0 — not supported yet", size = 65536, sha1 = "…", supported = false },
+]
+```
+
+In Downloads, on the Desktop and in folders the player chose, the launcher
+also looks into `.zip` files and zips inside them (a freeware archive that
+holds the game's original zip): only the part that matches is unpacked, once,
+into `<warpzone home>/unpacked/`, and that folder or file is what the game gets.
+So players can leave the download as it is. Installers (`.exe`) are not
+opened; their files are found after running them, also in `C:\Games` and
+Wine's `drive_c/games`.
+
+The launcher never downloads the original: `check-games` and the catalog
+refuse a `[[data]]` with the `fetch` key older descriptors could have.
+
+File patterns are case-insensitive globs:
+
+| Pattern | Matches |
+|---|---|
+| `DIABDAT.MPQ`, `setup_game_*.exe` | a file |
+| `DATA/IO/IO.DAT` | the directory that contains this path |
+| `./d2exp.mpq` | the directory that directly contains this file |
+
+### Which files are copied
+
+When a found source is a folder (a Steam or GOG install, a disc), the
+launcher copies files of it twice: *Send to my other devices* (desktop,
+Android and `wz send-data`) and the `copy_to` hand-over. `copy` (0.3.28)
+says which (2026-11-07: "copying game files should know which files to
+copy"), so a 6 GB install does not travel for 1.5 GB of data:
+
+- Lines are paths relative to the folder, `/`-separated, case-insensitive,
+  matched at any depth (the player may pick the folder one level higher):
+  `*` within one name, `**` any number of folders, a folder name copies
+  everything in it, `/` first anchors to the folder.
+- `!` first leaves out; the last matching line decides.
+- No line without `!` = everything else is copied (the default).
+- Never copied unless a line names it: `_CommonRedist`, `__Installer`,
+  `_Redist`, `Redist`, `DirectX`, `vcredist*`, `unins*.exe|dat|msg`,
+  `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.log` (store and installer
+  clutter no game reads).
+- Always copied: what `files` and `known` name, so the copy is found and
+  verified on the other side.
+
+```toml
+copy = ["base/assets*.pk3"]                    # JK2: just the game's paks
+copy = ["*.mix", "*.ini", "!Movies"]           # everything that matters, no videos
+```
+
+Name only what the game reads; leave the binaries out unless the engine
+needs them (Unity ports that read `<Game>_Data/Managed/*.dll` do). `wz
+publish` refuses a line that leaves the folder (`..`) or names nothing.
+Launchers before 0.3.28 never see the key (the server strips it for them)
+and copy the whole folder.
+
+`known` fingerprints (size, and SHA-1 and/or SHA-256; for directory matches a
+`file` inside) make a found source *verified*, *unsupported* (wrong version)
+or *unknown*. Prefer `import_args`: the game's own importer then validates and
+converts the data; the launcher only finds it.
+
+## `[features]`
+
+How much of the [Warpzone baseline](warpzone-game.md) the game supports
+**today**. The launcher draws an icon on the game's tile for every feature
+marked unsupported, the website shows the same icons on the game's card and
+the whole list on its page — so players see at a glance what is missing.
+Fill it in honestly and keep it current as the game grows.
+
+```toml
+[features]
+singleplayer = true
+bots = true                  # true | false | "n/a" (the game needs none)
+local_players = 12           # controllers on one machine
+local_modes = ["shared", "split", "side-by-side"]   # single-player games played together
+online_players = 16          # 0 = no online play
+online_native = false        # the original's own online play works too
+archon = true                # several players control one faction
+view_toggle = "n/a"          # remote views as split screen ⇄ only your own
+resilient = true             # pause on drop, take over seats, AI takeover, join running games
+ladder = true
+leaderboards = false
+input = ["keyboard", "mouse", "controller", "touch"]
+glyphs = true                # Xbox-style controller glyphs
+accounts_per_seat = true     # each controller picks its Warpzone account
+sync = ["settings", "progress", "saves"]
+offline = true
+coop_campaign = "n/a"        # false | "n/a" | "stock" | "enhanced"
+bot_training = true
+mods = true
+warp = true                  # the launcher shows its ⚡ Warp button only for true
+warp_online = true           # can be switched to from an online warp match (default: as warp)
+vanilla = true               # vanilla mode: the launcher shows its Vanilla button only for true
+common_settings = true
+platforms_equal = true
+achievements = true          # per seat, offline, our own names and icons
+friends = true               # friend list, friends-only rooms, join friends
+spectators = true            # watch live games
+replays = true               # automatic recording, viewer, game-specific stats
+replay_resume = false        # play on from any point with any players or bots
+translations = ["en", "de", "fr", "es", "zh-Hans", "ru", "pt-BR"]
+unsupported_reason = { leaderboards = "The original has no scores." }
+```
+
+Every key is optional. **A missing key means unknown** (no icon), `"n/a"`
+means the feature does not apply to this game (no icon), `false` means
+unsupported (icon). Lists also take `false` (none) and `"n/a"`.
+
+| Key | Meets the baseline when | Partial (no icon) | Unsupported (icon) |
+|---|---|---|---|
+| `singleplayer`, `bots`, `online_native`, `archon`, `view_toggle`, `resilient`, `ladder`, `leaderboards`, `glyphs`, `accounts_per_seat`, `offline`, `bot_training`, `mods`, `warp`, `common_settings`, `platforms_equal`, `achievements`, `friends`, `spectators`, `replays`, `replay_resume` | `true` | — | `false` |
+| `local_players` | ≥ 12 | 2–11 | 1 |
+| `online_players` | ≥ 16 | 2–15 | 0 or 1 |
+| `local_modes` | all three | some | none |
+| `sync` | all three | some | none |
+| `translations` | all of `en`, `de`, `fr`, `es`, `zh-Hans`, `ru` | some | none |
+| `input` | keyboard and controller (and touch when the game has an Android build) | touch missing on Android | no keyboard or no controller |
+| `coop_campaign` | `"enhanced"` (missions adapted to several factions) | `"stock"` (several players share the one faction) | `false` |
+
+`translations` lists BCP 47 language tags in their usual spelling. Others are
+welcome (`zh-Hant`, `pt-BR`); only the six required ones count towards the
+verdict, and `zh-hans` is refused as a misspelling. `spectators` and `replays`
+need the same determinism: a game without it marks them `false`.
+
+`warp_online` (0.3.27) refines `warp` and draws no icon: `false` (or
+`"n/a"`) says the game cannot take over an **online** warp match — it
+does not host or join the hand-off's room by itself — so online switch
+lists leave it out (2026-11-07: an online VERA20k match offered a game
+that joins online games only from its menus). Missing = it
+can. Servers before 0.3.27 reject the key.
+
+`vanilla` (0.3.48, 2026-11-19) draws no icon either: `true` says the game
+has vanilla mode — started with `--warpzone-vanilla` / `WARPZONE_VANILLA=1`
+it looks like the original, without warp UI, Warpzone integration or other
+enhancements ([kit](kit.md#vanilla-mode)) — and the launcher shows its
+*Vanilla* button. Servers before 0.3.48 reject the key.
+
+`unsupported_reason` maps a key to a short sentence for players (up to 200
+characters), shown with the icon and in the list. `check-games` rejects
+unknown keys and values, and prints what each descriptor marks unsupported.
+The verdicts come from one place, `warpzone_protocol::features`, so the
+launcher and the website always agree. Servers before 0.1.12 reject
+descriptors with `[features]`; servers from 0.1.12 on leave it out for
+clients before 0.1.12, which would reject it.
+
+## `[provenance]`
+
+**Required.** How the engine was made, following
+[the provenance process](provenance.md). `check-games` and the catalog loader
+refuse a descriptor without it.
+
+```toml
+[provenance]
+method = "observation"       # observation | fork
+url = "https://github.com/owner/repo/blob/main/PROVENANCE.md"
+licence = "MIT OR Apache-2.0"
+# upstream = "https://github.com/owner/original"   # the project it was forked from
+```
+
+| Key | Meaning |
+|---|---|
+| `method` | `observation` (written from observing the game) or `fork` (of a project that passes the same test) |
+| `url` | https link to the repository's `PROVENANCE.md` |
+| `licence` | SPDX id or expression of the engine |
+| `upstream` | https link to the project forked from; required for `fork`, refused otherwise |
+
+Servers leave `provenance` and `achievements` out for clients before 0.2.1,
+which would reject them.
+
+## `[[achievements]]`
+
+What players can earn. Every local player earns them on their own account,
+offline too; the server refuses ids that are not listed here.
+
+```toml
+[[achievements]]
+id = "first-win"             # 1-32 of a-z 0-9 _ - .
+points = 10                  # optional
+hidden = false               # optional: not shown before it is earned
+scope = "player"             # optional: "player" (default), "group" or "game"
+icon = "art/first-win.png"   # optional, our own art: a relative path or an https URL
+name = { en = "First win", de = "Erster Sieg", zh-Hans = "首胜" }
+description = { en = "Win a game", de = "Gewinne ein Spiel" }
+```
+
+`icon` as a path is read from the game's install folder and may use `*`
+within a segment like `[launch] exec`, so a package with a versioned top
+folder can point into itself: `icon = "d2d-*/art/first-win.png"` (the first
+match, launcher 0.3.52+; older launchers show no icon for it).
+
+A game whose install folder the launcher cannot read — an Android-only game,
+or one not installed on this device — gets its icons from the server
+(2026-11-20, 0.3.53): `wz publish --descriptor` uploads every relative `icon`
+without `*` that is a file next to the descriptor, so with the descriptor in
+`packaging/warpzone/` the art lives in `packaging/warpzone/achievements/`.
+Launchers try the install folder first, then the server's copy
+(`GET /games/{game}/achievements/{id}/icon`, [api](api.md)). Icons are PNG or
+JPEG, up to 512 KiB; they are shown at 64×64. An icon that is not next to the
+descriptor is only mentioned by `wz publish` (it may ship in the packages).
+
+`name` (up to 100 characters) and `description` (up to 400) map language tags to
+text, and `en` is required in both. At most 1000 achievements per game.
+
+`scope` says who earns it (2026-11-09), and the launcher shows it on the
+achievement:
+
+| `scope` | Who earns it | Example | Unlock with |
+|---|---|---|---|
+| `player` | one player, for their own deed | shoot down five others within three minutes | `unlock_seat` / `wz_achievement_unlock_seat` |
+| `group` | the players who took part | two of four players corner the boss together | `unlock_seats` / `wz_achievement_unlock_seats` |
+| `game` | everybody playing | the match ends with every flag captured | `unlock_game` / `wz_achievement_unlock_game` |
+
+Either way each player earns it on their own account. The game decides whom
+it unlocks for; `scope` is what the players are told. Servers before 0.3.35
+refuse a descriptor with `scope`, and clients before 0.3.35 get it without.
+
+## `[steam]` — Add to Steam
+
+```toml
+[steam]
+name = "The Settlers II: Coop"     # name in the Steam library (default: name)
+capsule = "https://…/capsule.png"  # 600×900
+wide = "https://…/wide.png"        # 920×430
+hero = "https://…/hero.png"        # 1920×620
+logo = "https://…/logo.png"        # transparent
+icon = "https://…/icon.png"        # square
+```
+
+Missing images are generated from the game's name, accent and motif, so the
+artwork set is always complete; the portrait capsule is the library tile's
+art (SteamGridDB or the player's own choice) when there is one. Only use art you are allowed to distribute.
+
+## `[tier0]` — launcher-run lobbies
+
+For games with their own LAN/IP multiplayer that can be started into a
+network game from a file and/or arguments. The launcher runs the lobby, writes
+the files on every machine, starts the game and tunnels its UDP traffic.
+
+```toml
+[tier0]
+transport = "udp"
+game_port = 1234                 # the port the game itself uses
+args = ["-SPAWN"]                # start arguments for a staged game
+settings = [
+  { key = "speed", label = "Game speed", options = ["0", "1", "2"], default = "1" },
+]
+
+[tier0.files]
+"SPAWN.INI" = """
+[Settings]
+Name={{self.name}}
+Color={{self.seat}}
+Port={{game_port}}
+Host={{self.host_yesno}}
+GameSpeed={{setting.speed}}
+Seed={{seed}}
+{{#each others}}
+[Other{{n}}]
+Name={{name}}
+Color={{seat}}
+Ip={{ip}}
+Port={{port}}
+{{/each}}
+"""
+```
+
+File paths are relative to the game executable's directory.
+
+Games that restart themselves — one process per mission, the next one started
+by the game with the same launch files — set `relaunch_linger = 120` (seconds,
+at most 3600). The tunnel and the room then outlive the launched process: the
+session ends only once the game port has sent nothing for that long (or the
+player leaves). Without it the session ends when the process exits.
+
+### Templates
+
+| Key | Value |
+|---|---|
+| `{{self.name}}`, `{{self.seat}}` | this player's name and seat (0-based) |
+| `{{self.host}}`, `{{self.host_yesno}}` | `true`/`false`, `yes`/`no` |
+| `{{game_port}}`, `{{seed}}`, `{{players}}` | from `[tier0]`, a shared random seed, the player count |
+| `{{setting.<key>}}` | the host's choice for a setting |
+| `{{#each others}} … {{/each}}` | once per other player, with `{{name}}`, `{{seat}}`, `{{ip}}` (`127.0.0.1`), `{{port}}` (the local tunnel port for that player) and `{{n}}` (1-based) |
+
+Unknown keys are errors, so a typo cannot silently produce a broken file.

@@ -1,0 +1,290 @@
+//! Putting a release on a server that hosts them (`[install] hosted = true`,
+//! `wz publish`): the descriptor if one is given, every asset, then `finalise`,
+//! which makes it live, and a last look at what the server now states.
+//!
+//! This takes a token, not an account: it is for build scripts. Anything that
+//! did not arrive exactly is an error, so a script stops there.
+
+use crate::{Error, Result};
+use sha2::{Digest, Sha256};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use warpzone_protocol::api::{ErrorBody, FinaliseRequest, PublishResult, PublishedAsset, ReleaseInfo};
+
+/// Everything about a release besides its files.
+#[derive(Debug, Clone, Default)]
+pub struct Release {
+    pub prerelease: bool,
+    /// Display name; empty means the version.
+    pub name: String,
+    /// Markdown.
+    pub notes: String,
+    /// Sent first, so the first release of a game can bring its descriptor.
+    pub descriptor: Option<PathBuf>,
+    /// A JPEG for the website.
+    pub art: Option<PathBuf>,
+}
+
+struct Publisher<'a> {
+    agent: ureq::Agent,
+    base: String,
+    token: &'a str,
+}
+
+fn net(e: ureq::Error) -> Error {
+    Error::Network(e.to_string())
+}
+
+impl Publisher<'_> {
+    /// Read an answer, turning an error body into [`Error::Api`].
+    fn answer(&self, what: &str, mut resp: ureq::http::Response<ureq::Body>) -> Result<Vec<u8>> {
+        let status = resp.status().as_u16();
+        let body = resp.body_mut().with_config().limit(4 * 1024 * 1024).read_to_vec().map_err(net)?;
+        if (200..300).contains(&status) {
+            return Ok(body);
+        }
+        Err(match serde_json::from_slice::<ErrorBody>(&body) {
+            Ok(e) => Error::Api { status, code: e.error, message: format!("{what}: {}", e.message) },
+            Err(_) => Error::Network(format!("{what}: HTTP {status}")),
+        })
+    }
+
+    fn put(&self, what: &str, path: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        let url = format!("{}{path}", self.base);
+        let resp = self.agent.put(&url).header("Authorization", format!("Bearer {}", self.token)).send(bytes).map_err(net)?;
+        self.answer(what, resp)
+    }
+}
+
+/// SHA-256 and size of a file, without reading it into memory.
+fn hash_file(path: &Path) -> Result<(String, u64)> {
+    let mut f = std::fs::File::open(path).map_err(|e| Error::Other(format!("{}: {e}", path.display())))?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut size = 0u64;
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            return Ok((hex::encode(h.finalize()), size));
+        }
+        h.update(&buf[..n]);
+        size += n as u64;
+    }
+}
+
+/// A path segment of a URL: everything but unreserved characters escaped.
+fn segment(s: &str) -> String {
+    s.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'@') { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+/// Upload `assets` as `version` of `game` (`@launcher` for the launcher) and
+/// make it live. `log` gets a line per step. Fails if anything differs from what
+/// was sent, also after the server took it.
+pub fn publish(
+    server: &str,
+    token: &str,
+    game: &str,
+    version: &str,
+    release: &Release,
+    assets: &[PathBuf],
+    log: &mut dyn FnMut(&str),
+) -> Result<PublishResult> {
+    if assets.is_empty() {
+        return Err(Error::Other("a release needs at least one asset".into()));
+    }
+    // Everything that can be wrong locally is wrong before the first byte goes out.
+    if let Some(problem) = warpzone_protocol::api::release_notes_problem(&release.notes) {
+        return Err(Error::Other(format!("--notes: {problem}")));
+    }
+    let mut files = Vec::new();
+    for path in assets {
+        let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| Error::Other(format!("{}: not a file name", path.display())))?;
+        let (sha256, size) = hash_file(path)?;
+        files.push((path, name.to_string(), sha256, size));
+    }
+    let descriptor = release.descriptor.as_ref().map(|p| std::fs::read(p).map_err(|e| Error::Other(format!("{}: {e}", p.display())))).transpose()?;
+    let art = release.art.as_ref().map(|p| std::fs::read(p).map_err(|e| Error::Other(format!("{}: {e}", p.display())))).transpose()?;
+    let icons = match (&release.descriptor, &descriptor) {
+        (Some(path), Some(bytes)) => achievement_icons(path, bytes, log)?,
+        _ => Vec::new(),
+    };
+
+    let config = crate::http_config()
+        .http_status_as_error(false)
+        .timeout_connect(Some(std::time::Duration::from_secs(15)))
+        .user_agent(format!("warpzone-core/{} (publish)", env!("CARGO_PKG_VERSION")))
+        .build();
+    let base = format!("{}{}", server.trim_end_matches('/'), warpzone_protocol::API_PREFIX);
+    let p = Publisher { agent: config.into(), base, token };
+    let (g, v) = (segment(game), segment(version));
+
+    if let Some(bytes) = descriptor {
+        p.put("descriptor", &format!("/publish/{g}/descriptor"), &bytes)?;
+        log("descriptor accepted");
+    }
+    if let Some(bytes) = art {
+        p.put("art", &format!("/publish/{g}/art"), &bytes)?;
+        log("art accepted");
+    }
+    for (id, bytes) in &icons {
+        p.put(&format!("icon of {id}"), &format!("/publish/{g}/achievements/{}/icon", segment(id)), bytes)?;
+    }
+    if !icons.is_empty() {
+        log(&format!("{} achievement icon(s) accepted", icons.len()));
+    }
+    for (path, name, sha256, size) in &files {
+        let url = format!("{}/publish/{g}/{v}/{}", p.base, segment(name));
+        let mut file = std::fs::File::open(path).map_err(|e| Error::Other(format!("{}: {e}", path.display())))?;
+        log(&format!("uploading {name} ({size} bytes)"));
+        let resp = p
+            .agent
+            .put(&url)
+            .header("Authorization", format!("Bearer {token}"))
+            .header("x-warpzone-sha256", sha256)
+            .header("Content-Length", size.to_string())
+            .header("Content-Type", "application/octet-stream")
+            .send(ureq::SendBody::from_reader(&mut file))
+            .map_err(net)?;
+        let got: PublishedAsset = serde_json::from_slice(&p.answer(name, resp)?).map_err(|e| Error::Other(format!("{name}: {e}")))?;
+        if got.size != *size || !got.sha256.eq_ignore_ascii_case(sha256) {
+            return Err(Error::Other(format!("{name} arrived damaged: the server has {} bytes, sha256 {}", got.size, got.sha256)));
+        }
+    }
+
+    let url = format!("{}/publish/{g}/{v}/finalise", p.base);
+    let body = FinaliseRequest { prerelease: release.prerelease, name: release.name.clone(), notes: release.notes.clone() };
+    let resp = p
+        .agent
+        .post(&url)
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .send(serde_json::to_vec(&body).expect("serialisable").as_slice())
+        .map_err(net)?;
+    let done: PublishResult = serde_json::from_slice(&p.answer("finalise", resp)?).map_err(|e| Error::Other(format!("finalise: {e}")))?;
+    check_stated(&done.release, &files)?;
+
+    // The public route, as a player's launcher will see it.
+    let public = if game.starts_with('@') { game.trim_start_matches('@').to_string() } else { g };
+    let url = format!("{}/games/{public}/releases/{v}", p.base);
+    let resp = p.agent.get(&url).call().map_err(net)?;
+    let seen: ReleaseInfo = serde_json::from_slice(&p.answer("reading it back", resp)?).map_err(|e| Error::Other(format!("reading it back: {e}")))?;
+    check_stated(&seen, &files)?;
+    Ok(done)
+}
+
+/// Largest icon a server takes (`MAX_ICON` there).
+const MAX_ICON: u64 = 512 * 1024;
+
+/// The achievement icons to send with a descriptor (2026-11-20): every relative
+/// `icon` without a `*` that is a file next to the descriptor (resolved from
+/// its folder), as `(id, bytes)`. Launchers fall back to the server's copy when
+/// the install folder has none, so an Android-only game shows them too. An icon
+/// that is not there is only mentioned: it may ship in the game's packages.
+fn achievement_icons(path: &Path, descriptor: &[u8], log: &mut dyn FnMut(&str)) -> Result<Vec<(String, Vec<u8>)>> {
+    let bad = |m: String| Error::Other(format!("{}: {m}", path.display()));
+    let text = std::str::from_utf8(descriptor).map_err(|_| bad("not UTF-8".into()))?;
+    let d: warpzone_protocol::descriptor::GameDescriptor = toml::from_str(text).map_err(|e| bad(e.to_string()))?;
+    let base = path.parent().unwrap_or(Path::new("."));
+    let mut out = Vec::new();
+    for a in &d.achievements {
+        let Some(icon) = a.icon.as_deref() else { continue };
+        let relative = !icon.starts_with("https://") && !icon.contains('*') && !icon.contains("..") && !icon.starts_with('/') && !icon.contains(':');
+        if !relative {
+            continue;
+        }
+        let file = base.join(icon);
+        if !file.is_file() {
+            log(&format!("achievement {}: {icon} is not next to the descriptor; only installed copies show it", a.id));
+            continue;
+        }
+        let bytes = std::fs::read(&file).map_err(|e| Error::Other(format!("{}: {e}", file.display())))?;
+        if bytes.len() as u64 > MAX_ICON {
+            return Err(Error::Other(format!("{}: an achievement icon is limited to 512 KiB", file.display())));
+        }
+        if !(bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xff, 0xd8, 0xff])) {
+            return Err(Error::Other(format!("{}: an achievement icon is a PNG or a JPEG", file.display())));
+        }
+        out.push((a.id.clone(), bytes));
+    }
+    Ok(out)
+}
+
+/// Every asset a platform got must be the file that was sent.
+fn check_stated(release: &ReleaseInfo, files: &[(&PathBuf, String, String, u64)]) -> Result<()> {
+    for a in release.assets.values() {
+        let same = files
+            .iter()
+            .any(|(_, name, sha256, size)| *name == a.name && a.size == *size && a.sha256.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(sha256)));
+        if !same {
+            return Err(Error::Other(format!("the server states something else for {}: {} bytes, sha256 {:?}", a.name, a.size, a.sha256)));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn url_segments_cannot_leave_their_place() {
+        assert_eq!(segment("@launcher"), "@launcher");
+        assert_eq!(segment("game-1.0.tar.gz"), "game-1.0.tar.gz");
+        assert_eq!(segment("../x"), "..%2Fx");
+        assert_eq!(segment("1.0.0+b"), "1.0.0%2Bb");
+    }
+
+    #[test]
+    fn a_missing_file_stops_before_anything_is_sent() {
+        let good = Release { notes: "Four players can now share one screen, and the menu remembers your last game.".into(), ..Default::default() };
+        let e = publish("http://127.0.0.1:9", "t", "g", "1.0.0", &good, &[PathBuf::from("/does/not/exist")], &mut |_| {}).unwrap_err();
+        assert!(e.to_string().contains("/does/not/exist"), "{e}");
+        assert!(publish("http://127.0.0.1:9", "t", "g", "1.0.0", &Release::default(), &[], &mut |_| {}).is_err());
+    }
+}
+
+/// Replace the notes of `version` of `game` (`@launcher` for the launcher), which
+/// is published already: its files stay, players see the new changelog text.
+/// Set (`Some(image)`, a PNG or JPEG) or remove (`None`) the launcher-only
+/// library tile of `game`: every launcher shows it in place of SteamGridDB's or
+/// the generated art (below the player's own choice); the website never does.
+/// Returns the tile's hash (`None` after removing).
+pub fn set_tile(server: &str, token: &str, game: &str, image: Option<&[u8]>) -> Result<Option<String>> {
+    let config = crate::http_config()
+        .http_status_as_error(false)
+        .timeout_connect(Some(std::time::Duration::from_secs(15)))
+        .user_agent(format!("warpzone-core/{} (publish)", env!("CARGO_PKG_VERSION")))
+        .build();
+    let base = format!("{}{}", server.trim_end_matches('/'), warpzone_protocol::API_PREFIX);
+    let p = Publisher { agent: config.into(), base, token };
+    let path = format!("/publish/{}/tile", segment(game));
+    match image {
+        Some(bytes) => {
+            let body = p.put("tile", &path, bytes)?;
+            let v: serde_json::Value = serde_json::from_slice(&body).map_err(|e| Error::Other(format!("tile: {e}")))?;
+            Ok(v.get("tile").and_then(|t| t.as_str()).map(str::to_string))
+        }
+        None => {
+            let resp = p.agent.delete(&format!("{}{path}", p.base)).header("Authorization", format!("Bearer {token}")).call().map_err(net)?;
+            p.answer("tile", resp)?;
+            Ok(None)
+        }
+    }
+}
+
+pub fn set_notes(server: &str, token: &str, game: &str, version: &str, notes: &str) -> Result<()> {
+    if let Some(problem) = warpzone_protocol::api::release_notes_problem(notes) {
+        return Err(Error::Other(problem));
+    }
+    let config = crate::http_config()
+        .http_status_as_error(false)
+        .timeout_connect(Some(std::time::Duration::from_secs(15)))
+        .user_agent(format!("warpzone-core/{} (publish)", env!("CARGO_PKG_VERSION")))
+        .build();
+    let base = format!("{}{}", server.trim_end_matches('/'), warpzone_protocol::API_PREFIX);
+    let p = Publisher { agent: config.into(), base, token };
+    p.put("notes", &format!("/publish/{}/{}/notes", segment(game), segment(version)), notes.as_bytes())?;
+    Ok(())
+}

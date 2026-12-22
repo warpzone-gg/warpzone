@@ -1,0 +1,4 @@
+[toolchain]
+channel = "__RUST_CHANNEL__"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-linux-android", "x86_64-linux-android"]

@@ -1,0 +1,45 @@
+[package]
+name = "warpzone-launcher"
+description = "Warpzone launcher: install and update games, browse rooms across games, mods, ladder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "warpzone"
+path = "src/main.rs"
+
+# TLS crypto, passed on to warpzone-core: see its Cargo.toml.
+[features]
+default = ["ring"]
+ring = ["warpzone-core/ring", "warpzone-kit/ring"]
+pure-rust-crypto = ["warpzone-core/pure-rust-crypto", "warpzone-kit/pure-rust-crypto"]
+
+[dependencies]
+warpzone-core.workspace = true
+warpzone-protocol.workspace = true
+warpzone-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+semver.workspace = true
+log.workspace = true
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+tiny-skia = "0.11"
+ab_glyph = "0.2"
+gilrs = "0.11"
+crc32fast = "1"
+
+# warpzone:// links arrive as an Apple Event (the same objc2 as winit's).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.5"
+
+[dev-dependencies]
+tempfile = "3"
+toml.workspace = true
+
+[lints]
+workspace = true
