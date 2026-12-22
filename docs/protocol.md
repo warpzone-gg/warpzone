@@ -123,7 +123,7 @@ and events ([`crates/core/src/lan.rs`](../crates/core/src/lan.rs)):
   the host answers `welcome` (a `Joined`, the ticket signed with a key it made
   for this room; the guest takes it from the host's `port` at any address,
   since with two interfaces the answer may come from another one than the
-  beacon, 0.3.79), `knocking` or `refused` (`code`: `bad_code`, `full`,
+  beacon), `knocking` or `refused` (`code`: `bad_code`, `full`,
   `closed`, `denied`, ...). An invite secret or the code in `invite` lets in
   past the entry rule (launchers hand a LAN code to games as
   `warpzone://join/<room>#<code>`).

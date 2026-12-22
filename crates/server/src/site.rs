@@ -1,5 +1,5 @@
 //! Website pages about Warpzone games rather than about one game: what makes
-//! a Warpzone game (the baseline, with the same icons the launcher draws),
+//! a Warpzone game (the recommended features, with the same icons the launcher draws),
 //! the brief for AI agents, `/llms.txt`, the built-in `/legal` page, and the
 //! feature icons used on game cards and pages. The texts come from `docs/` at
 //! build time, so the website and the repository never disagree.
@@ -11,11 +11,31 @@ use axum::extract::State;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use std::fmt::Write;
+use std::sync::LazyLock;
 use warpzone_protocol::descriptor::GameDescriptor;
 use warpzone_protocol::features::{BASELINE, Line, Status, localized};
 
-const WARPZONE_GAME_MD: &str = include_str!("../../../docs/warpzone-game.md");
-const FOR_AI_AGENTS_MD: &str = include_str!("../../../docs/for-ai-agents.md");
+static WARPZONE_GAME_MD: LazyLock<String> = LazyLock::new(|| public_view(include_str!("../../../docs/warpzone-game.md")));
+static FOR_AI_AGENTS_MD: LazyLock<String> = LazyLock::new(|| public_view(include_str!("../../../docs/for-ai-agents.md")));
+
+/// A doc as the public repository has it (`scripts/export-public.sh`): the
+/// passages between `<!-- public:omit -->` and `<!-- /public:omit -->` go, an
+/// HTML comment opened by a line `<!-- public:only` opens up. The website is
+/// public, so it never shows the markers or what they hide.
+fn public_view(md: &str) -> String {
+    let (mut out, mut omit, mut only) = (Vec::new(), false, false);
+    for l in md.split('\n') {
+        match l.trim() {
+            "<!-- public:omit -->" if !only => omit = true,
+            "<!-- /public:omit -->" => omit = false,
+            "<!-- public:only" if !omit => only = true,
+            "-->" if only => only = false,
+            _ if !omit => out.push(l),
+            _ => {}
+        }
+    }
+    out.join("\n")
+}
 
 /// The website's own pages for docs it renders; other docs link to GitHub.
 const PAGES: &[(&str, &str)] = &[("warpzone-game.md", "/warpzone-game"), ("for-ai-agents.md", "/for-ai-agents")];
@@ -216,10 +236,12 @@ fn matrix(ui: Ui, games: &[GameDescriptor], link: bool) -> String {
     s.push_str("</tr>");
     for g in games {
         let lines = g.checklist();
+        let plays =
+            g.plays.as_ref().map(|p| format!(r#"<br><small class="muted">{}</small>"#, ui.f("web-plays", &[("what", esc(p).into())]))).unwrap_or_default();
         if link {
-            let _ = write!(s, r#"<tr><td><a href="/games/{}#features">{}</a></td>"#, esc(&g.id), esc(&g.name));
+            let _ = write!(s, r#"<tr><td><a href="/games/{}#features">{}</a>{plays}</td>"#, esc(&g.id), esc(&g.name));
         } else {
-            let _ = write!(s, "<tr><td>{}</td>", esc(&g.name));
+            let _ = write!(s, "<tr><td>{}{plays}</td>", esc(&g.name));
         }
         for f in BASELINE {
             let l = lines.iter().find(|l| l.feature.key == f.key);
@@ -326,12 +348,12 @@ pub fn public_index(state: &AppState, ui: Ui) -> Response {
     page(state, ui, &state.cfg.name, &ui.t("web-pub-description"), &body)
 }
 
-/// `/warpzone-game`: the baseline for players.
+/// `/warpzone-game`: the recommended features.
 pub async fn warpzone_game(State(state): State<AppState>, ui: Ui) -> Response {
     state.reload_games();
     let games = state.listed_games();
     // The developer checklist at the end is replaced by the icon grid and the matrix.
-    let doc = WARPZONE_GAME_MD.split("\n## The checklist").next().unwrap_or(WARPZONE_GAME_MD);
+    let doc = WARPZONE_GAME_MD.split("\n## The checklist").next().unwrap_or(&WARPZONE_GAME_MD);
     let (intro, rest) = doc.split_once("\n---\n").unwrap_or((doc, ""));
     let link = doc_links(&state.cfg.source_url);
     let body = format!(
@@ -364,14 +386,14 @@ pub async fn for_ai_agents(State(state): State<AppState>, ui: Ui) -> Response {
     let body = format!(
         r#"{}<article class="doc" lang="en">{}</article><p class="muted">{}</p>"#,
         english_note(ui),
-        markdown(FOR_AI_AGENTS_MD, &link),
+        markdown(&FOR_AI_AGENTS_MD, &link),
         ui.t("web-agents-formats")
     );
     page(&state, ui, &format!("{} · {}", ui.t("web-for-agents"), state.cfg.name), &ui.t("web-agents-description"), &body)
 }
 
 pub async fn for_ai_agents_md() -> Response {
-    ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8"), (header::CACHE_CONTROL, "public, max-age=3600")], FOR_AI_AGENTS_MD).into_response()
+    ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8"), (header::CACHE_CONTROL, "public, max-age=3600")], FOR_AI_AGENTS_MD.as_str()).into_response()
 }
 
 // `/legal`: what the service stores, who sees it and how to delete it. It must stay
@@ -448,14 +470,13 @@ pub async fn llms_txt(State(state): State<AppState>) -> Response {
     let src = &state.cfg.source_url;
     let mut t = format!(
         "# {name}\n\n> {name} is a library that puts games online: rooms, NAT traversal with a relay, \
-ranked ladders, leaderboards, a mod archive and a launcher with auto-updates. Every game runs from the \
-player's own original files.\n\n\
+ranked ladders, leaderboards, a mod archive and a launcher with auto-updates. Games that need an original \
+game's files play from the player's own copy.\n\n\
 If someone asked you to **turn a game into a warpzone.gg game**, read {base}/for-ai-agents first \
-(Markdown: {base}/for-ai-agents.md). It has the legal rules, the steps and the checklist.\n\n\
+(Markdown: {base}/for-ai-agents.md). It has the steps and the checklist.\n\n\
 ## Docs\n\n\
 - [For AI agents]({base}/for-ai-agents.md): turning a game into a warpzone.gg game\n\
-- [What makes a Warpzone game]({src}/blob/main/docs/warpzone-game.md): the baseline every game is measured against\n\
-- [Porting a game]({src}/blob/main/docs/porting-a-game.md): how earlier ports were done\n\
+- [Recommended features]({src}/blob/main/docs/warpzone-game.md): what we recommend a game supports, and what the library does for each\n\
 - [Integration guide]({src}/blob/main/docs/integration.md): the library, rooms, ladder, mods, sync, warp mode\n\
 - [Game descriptors]({src}/blob/main/docs/descriptors.md): how a game is listed, installed and started, and its `[features]`\n\
 - [HTTP API]({src}/blob/main/docs/api.md)\n\
@@ -802,12 +823,21 @@ mod tests {
 
     #[test]
     fn the_shipped_docs_render() {
-        let a = md(FOR_AI_AGENTS_MD);
+        let a = md(&FOR_AI_AGENTS_MD);
         assert!(a.contains("<h1") && a.contains("<ol>") && a.contains(r#"class="task""#), "{a}");
         assert!(!a.contains("](") && !a.contains("**"), "unrendered Markdown left: {a}");
-        let w = md(WARPZONE_GAME_MD);
-        assert!(w.contains(r#"href="/for-ai-agents""#) && w.contains(r#"id="local-multiplayer--at-least-12-controllers""#), "{w}");
+        let w = md(&WARPZONE_GAME_MD);
+        assert!(w.contains(r#"href="/for-ai-agents""#) && w.contains(r#"id="local-multiplayer--12-controllers""#), "{w}");
         assert!(!w.contains("**"), "{w}");
+        for h in [a, w] {
+            assert!(!h.contains("public:") && !h.contains("&lt;!--"), "an export marker on the website: {h}");
+        }
+    }
+
+    #[test]
+    fn docs_show_their_public_view() {
+        let src = "a\n<!-- public:omit -->\nprivate\n<!-- /public:omit -->\nb\n<!-- public:only\npublic\n-->\nc";
+        assert_eq!(public_view(src), "a\nb\npublic\nc");
     }
 
     #[test]

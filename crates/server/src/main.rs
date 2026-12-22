@@ -194,10 +194,11 @@ fn for_client(headers: &HeaderMap, mut v: serde_json::Value) -> serde_json::Valu
     // data.fetch and steamgriddb; 0.1.12 features (whose own keys are open-ended
     // from then on); 0.2.1 provenance and achievements; 0.3.1 install.hosted;
     // 0.3.6 data.android_zip; 0.3.7 tile; 0.3.28 data.copy; 0.3.35
-    // achievements.scope.
-    if !before(3, 35) {
+    // achievements.scope; 0.3.83 plays.
+    if !before(3, 83) {
         return v;
     }
+    let before_0335 = before(3, 35);
     let before_0328 = before(3, 28);
     let before_037 = before(3, 7);
     let before_036 = before(3, 6);
@@ -208,6 +209,10 @@ fn for_client(headers: &HeaderMap, mut v: serde_json::Value) -> serde_json::Valu
     let before_0112 = before(1, 12);
     let strip = |g: &mut serde_json::Value| {
         let Some(g) = g.as_object_mut() else { return };
+        g.remove("plays");
+        if !before_0335 {
+            return;
+        }
         for a in g.get_mut("achievements").and_then(|a| a.as_array_mut()).into_iter().flatten() {
             if let Some(a) = a.as_object_mut() {
                 a.remove("scope");
@@ -671,6 +676,10 @@ mod tests {
             serde_json::json!({ "id": "g", "achievements": [{ "id": "a" }], "data": [{ "id": "d", "copy": ["x"] }] })
         );
         assert_eq!(for_client(&ua("warpzone-core/0.3.35"), scoped.clone()), scoped);
+        // plays arrived with 0.3.83.
+        let plays = serde_json::json!({ "id": "g", "plays": "Some Game" });
+        assert_eq!(for_client(&ua("warpzone-core/0.3.82"), plays.clone()), serde_json::json!({ "id": "g" }));
+        assert_eq!(for_client(&ua("warpzone-core/0.3.83"), plays.clone()), plays);
     }
 
     #[test]

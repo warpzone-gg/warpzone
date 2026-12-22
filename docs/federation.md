@@ -7,8 +7,7 @@ server it knows. There is no central registry.
 
 This page is the design and the reference: what servers exchange, how a
 player of one server gets into a room on another, what a hostile server can
-and cannot do, and the signed `known_servers.json` every client starts from
-(roadmap items 4 and 6).
+and cannot do, and the signed `known_servers.json` every client starts from.
 
 ```text
             gossip (signed descriptors, verified by dial-back)
@@ -147,7 +146,7 @@ is shown, because nothing a peer writes may reach players unchecked:
 * games this server does not know are dropped; ids, versions, lockfile
   hashes, languages and metadata are validated like a local room's;
 * a plain host name becomes `<name>@<room server>` (for example
-  `jan@b.example`), a guest's `name@home` stays as it is — and the listing
+  `bob@b.example`), a guest's `name@home` stays as it is — and the listing
   always says which server vouches for it;
 * the room name is rebuilt from that host name and the preset label of
   *this* server's descriptor (no free text from elsewhere), the member list
@@ -296,7 +295,7 @@ The repository root holds the list every client and server starts from:
   one (a server serving an old, validly signed copy changes nothing);
 * `aliases`: old URLs of the same server. A client configured with an alias
   uses `url` instead — this is how a server **moves to another domain**
-  without breaking old clients (roadmap item 6): sign a new edition with the
+  without breaking old clients: sign a new edition with the
   new `url` and the old one as alias;
 * `key` (optional): the server key; when set, clients refuse a server at
   that URL with another key (a hijacked domain).
@@ -316,7 +315,7 @@ with the compiled-in key and has a higher `serial`; it is cached as
 
 ### The signing key
 
-`known_servers.pub` is the real key (created 2026-10-24, key id 6AAD813053D23595).
+`known_servers.pub` is the real key (key id 6AAD813053D23595).
 The development key in `dev/` only signs test fixtures; the tests' copy of the
 list is signed with it, clients never trust it.
 

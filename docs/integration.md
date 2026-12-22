@@ -69,8 +69,8 @@ The [release workflow](../.github/workflows/release.yml) builds the packages
 for every tagged version and attaches them to the
 [GitHub release](https://github.com/warpzone-gg/warpzone/releases):
 x86_64 and aarch64 Linux (glibc), x86_64 and i686 Windows (MinGW), macOS
-(universal) and Android (aarch64, armv7, x86_64; static, API 21+ since
-0.3.30 — 0.3.17–0.3.27 needed API 24 for `getifaddrs`; link `-llog -ldl -lm`).
+(universal) and Android (aarch64, armv7, x86_64; static, API 21+ from
+0.3.30 on; link `-llog -ldl -lm`).
 Copy what you need into your project, or download it in your CI
 ([Putting a game on Warpzone](putting-a-game-on-warpzone.md)).
 The table below is the layout of every package
@@ -224,7 +224,7 @@ player wants to watch: `wz_handle_launch` joins as a spectator (Rust:
 `Intent::spectate`, then `join_spectator`). The launcher only offers that for games
 with `spectators = true` in `[features]`, and only in rooms the game hosts itself:
 a tier-0 lobby room (`staged`) has no game in it to stream, so the launcher hosts
-it with `spectators = nobody` and never shows Watch on one (2026-11-10). When it starts a game to host,
+it with `spectators = nobody` and never shows Watch on one. When it starts a game to host,
 `WARPZONE_HOST_OPTIONS` holds what the player chose there, in the JSON `wz_host` takes
 (`{"visibility": "friends", "entry": "open", "spectators": "everyone"}`): start your
 host screen from it.
@@ -235,8 +235,8 @@ launcher treats that room (not `staged`) like a tier-1 room: Join, an invite, a 
 and the Friends tab's *Join their game* start the game with the join arguments; only
 the lobby room itself (`staged`) opens the launcher's lobby. The host's launcher starts
 the game at lobby Start with `WARPZONE_HOST_OPTIONS` set to the lobby's own visibility,
-entry and spectators, so a friends-only lobby gets a friends-only match room
-(2026-11-16). The other players' games do not get it.
+entry and spectators, so a friends-only lobby gets a friends-only match room.
+The other players' games do not get it.
 
 `wz_handle_launch` also understands invite links passed as an argument
 (`warpzone://join/<room>#<secret>`, `warpzone://join/<server>/<room>#<secret>`), `--warpzone-code <CODE>` (join a private
@@ -256,7 +256,7 @@ hand them to `wz_handle_launch` or `warpzone_core::launch::from_args`. The
 Android launcher does not join the room first, so a private room needs its
 code or invite link, which it passes on.
 
-**Vanilla mode** (launcher 0.3.60+, 2026-11-24): the *Vanilla* button puts
+**Vanilla mode** (launcher 0.3.60+): the *Vanilla* button puts
 `--warpzone-vanilla` in `warpzone.args` and passes the boolean extra
 **`warpzone.vanilla`** (`true`; `false` on every other start). In `onCreate`
 set `WARPZONE_VANILLA` to `1`/`0` from it and **always** set `WARPZONE_ARGS`
@@ -271,7 +271,7 @@ that hands `WARPZONE_ARGS` to the kit (`WarpLaunch::from_env` reads it,
 `vanilla::active()` and `wz_vanilla` too) needs nothing else; a game that reads
 its arguments its own way must look for `--warpzone-vanilla` there.
 
-**Switching games** (launcher 0.3.62+, 2026-11-29): every start that is not
+**Switching games** (launcher 0.3.62+): every start that is not
 vanilla carries the string extra **`warpzone.games`** — the launcher's games
 for the warp menu's switch list — and a start with arguments also has it in
 `warpzone.args` as `--warpzone-games=<json>`. Set `WARPZONE_GAMES` from the
@@ -301,7 +301,7 @@ creating the client, so the game plays as that player — on the desktop, all
 games share one identity file anyway. A different key the game had is kept
 as `identity.key.old`.
 
-The game must play as **the player picked in the launcher** (2026-11-05), also when it remembers its own seat choice or is still
+The game must play as **the player picked in the launcher**, also when it remembers its own seat choice or is still
 running:
 
 * The adopted key is the game's **`primary`** account
@@ -312,8 +312,7 @@ running:
   `warpzone.args` (with `FLAG_ACTIVITY_CLEAR_TOP`). Honour it as on the
   desktop: seat 1 is that account, not the one the game remembered
   (`WarpLaunch::players`; it does not turn off "start games in warp mode").
-* **Show the launcher's players** (2026-11-07: games showed other accounts
-  than the launcher). Launcher 0.3.26+ also passes `warpzone.players`: a
+* **Show the launcher's players.** Launcher 0.3.26+ also passes `warpzone.players`: a
   JSON array `[{"seed", "name", "account_id", "server"}, …]` of all its
   named players, the current one first. When it is there, give it to
   `launch::adopt_players` (C: `wz_adopt_players`) *instead of*
@@ -336,9 +335,8 @@ On Android the core cannot find a data directory by itself (`HOME` and
 Name the package in the descriptor (`launch.exec.android`) and publish the
 APK with the release (`install.assets.android`), listed in the release's
 `SHA256SUMS` or as an asset of a [hosted](descriptors.md#hosted-releases) release:
-the launcher installs nothing it cannot check. Never upload a game's APK to a
-separate APK device feed: players get it only through Warpzone
-([Distribution](warpzone-game.md#distribution-only-through-warpzone-never-the-apk-feed)).
+the launcher installs nothing it cannot check. Players get the APK through
+the Android launcher, which installs and updates it like any other asset.
 
 ## 5. Tier 2: hosting, browsing, playing
 
@@ -432,6 +430,14 @@ usually send inputs unreliably every tick with a little redundancy (the last
 few ticks per packet) and run rollback or lockstep themselves. Nothing in the
 library uses the host clock for game logic.
 
+What keeps a simulation deterministic across machines, for multiplayer and
+for [replays](#replays): a fixed tick, `libm` (or the like) for
+transcendental maths, no hash-map iteration order in logic, no wall clock, no
+threads inside the simulation, every random number from a seeded generator
+in the state, and checksums compared across platforms in tests. State that
+replays snapshot refers to the game's assets by id rather than embedding
+them.
+
 ## 6. Tier 3: ranked, leaderboards, mods
 
 ### Ranked queues
@@ -487,7 +493,7 @@ Your game decides what a mod *is*; Warpzone delivers files.
 
 ## Accounts per seat
 
-*One controller, one player, one Warpzone account* ([baseline](warpzone-game.md#6-accounts-progress-and-settings)).
+*One controller, one player, one Warpzone account* ([recommended features](warpzone-game.md#5-accounts-progress-and-settings)).
 A machine holds any number of accounts: the primary one (the device
 identity every program used so far) and one more per person who plays
 there. Each is a full Warpzone account with its own key — its own name,
@@ -507,7 +513,7 @@ character), the **first option is the account**. Cycling it shows:
 Switching to an account **applies its stored player settings at once**
 (`wz_accounts_settings(id, game)`); changes are saved with
 `wz_accounts_set_settings(id, game, json)` — they sync to the account
-(`_wz.player`), so the colour picked on the Deck is there on the laptop.
+(`_wz.player`), so the colour picked on the Deck is there on the PC.
 Call `wz_accounts_touch(id)` when a seat confirms an account.
 
 ```c
@@ -534,7 +540,7 @@ devices. Show `wz_accounts_remove_check(id, NULL)`'s `"warning"` first: an
 account whose only device this is and whose recovery code was never shown is
 lost otherwise. The primary account cannot be removed.
 
-**Save data per account** (2026-11-06). Every account has its own
+**Save data per account.** Every account has its own
 progress, savegames and the game's own options: keep them in
 `wz_accounts_save_dir(id, game)` (Rust `Accounts::save_dir`) —
 `<home>/saves/<save id>/<game>/`, created on first use — and nowhere shared.
@@ -553,7 +559,7 @@ follows the account's key on this machine, so on Android the directory
 changes with the launcher's player by itself; the core also moves the
 primary account's sync cache and settings aside when the key is replaced.
 Display, resolution and volume (`<home>/settings.json`) are the current
-player's too (2026-11-07): the launcher writes the player's own copy
+player's too: the launcher writes the player's own copy
 (`<home>/saves/<save id>/settings.json`) there on a player switch, so a game
 keeps reading `<home>/settings.json` / `WARPZONE_SETTINGS`.
 
@@ -588,19 +594,19 @@ as that account, `local_seat(id)` for `Client::set_local_players`); the
 
 ### The launcher's party
 
-The launcher's *Who plays?* (2026-11-12, [launcher](launcher.md#local-party))
+The launcher's *Who plays?* ([launcher](launcher.md#local-party))
 seats accounts at controllers before a game starts. A game gets:
 
 * `--warpzone-players <id>,<id>,…` — the party's accounts, **the main
   player first** (the launcher's current player), the others by name
-  (0.3.56, 2026-11-22; guests left out); without a party, the current
-  player alone, as before.
+  (launcher 0.3.56+; guests left out); without a party, the current
+  player alone.
 * `WARPZONE_PARTY` — every seat, numbered in that order (seat 0 is the
   main player's, guests last): `[{"account": "a1b2c3d4", "device":
   "pad:<SDL GUID>#<n>", "seat": 0}, …]`, `""` for a guest, `keyboard` for
   keyboard and mouse. `n` counts the connected controllers of that model;
   match by the GUID (`DeviceId::model`) when the numbers differ. The GUID is
-  canonical (0.3.67, 2026-12-05): SDL's name CRC (bytes 2-3) and driver
+  canonical (0.3.67+): SDL's name CRC (bytes 2-3) and driver
   bytes (14-15) zeroed. Make your own ids with `DeviceId::pad(sdl_guid, n)`
   (or compare through `warpzone_core::controllers::canonical_guid`), never
   by formatting SDL's GUID yourself, or they never equal the launcher's;
@@ -609,10 +615,7 @@ seats accounts at controllers before a game starts. A game gets:
 * ⚡ Warp: the same seats as a hand-off (`--warpzone-handoff`, `from =
   "warpzone"`, no room), which starts the game straight into play.
 
-**The main player decides the saves** (2026-11-22, the request: "Wenn der
-Launcher einen Hauptaccount und mehrere Accounts zusätzlich übergibt, soll
-das Spiel die genauso benutzen und den letzten Spielstand entsprechend aus
-dem Hauptaccount laden"): seat the players in the order given, and load the
+**The main player decides the saves**: seat the players in the order given, and load the
 last savegame, progress and options from the first account
 (`WarpLaunch::main_player`, which `HomeAccounts::primary_account` then
 returns as seat 1's). No choice of your own — not the last seat-1 player
@@ -632,7 +635,7 @@ accounts in order as controllers join.
 ## Sync
 
 Progress and settings that are not machine-specific follow the player: they
-sync to their account, per game ([baseline](warpzone-game.md#6-accounts-progress-and-settings)).
+sync to their account, per game ([recommended features](warpzone-game.md#5-accounts-progress-and-settings)).
 Each (account, game) has a local store that always works and a **journal** of
 writes waiting for the server: offline play saves locally and the journal is
 sent whenever the game — or the launcher — runs and the server answers.
@@ -770,9 +773,8 @@ Reports are not proof, so nothing ranked may depend on them.
 
 ## Replays
 
-Record every multiplayer game ([baseline](warpzone-game.md#10-spectators-and-replays));
-for single player it is an option. Your simulation must be deterministic (the
-[rules](porting-a-game.md#2-skeleton)), and it gets to the library as callbacks,
+Record every multiplayer game ([recommended features](warpzone-game.md#9-spectators-and-replays));
+for single player it is an option. Your simulation must be deterministic, and it gets to the library as callbacks,
 which run on your thread from inside the replay calls and nowhere else:
 
 ```c
@@ -860,7 +862,7 @@ starts from, and ranked games keep at least 120 s. Details in
 ## Languages
 
 Everything we write exists in `en`, `de`, `fr`, `es`, `zh-Hans` and `ru`
-([baseline](warpzone-game.md#11-languages)). The text the library labels is built
+([recommended features](warpzone-game.md#10-languages)). The text the library labels is built
 in; add yours as [Fluent](https://projectfluent.org/) catalogs:
 
 ```c
@@ -972,7 +974,7 @@ on warpzone.gg; the client falls back to LAN mode, and a test server on
 Use `warpzone-core` directly; [`client::Client`](../crates/core/src/client.rs)
 is the same API as the C library with Rust types:
 
-**Getting the source (2026-11-08).** A Rust game takes warpzone-core / -kit
+**Getting the source.** A Rust game takes warpzone-core / -kit
 as a path dependency from a copy of the source: copy the tree of a release
 into the game's `ext/warpzone` (it is the whole workspace — the crates
 inherit version and dependencies from its root `Cargo.toml`) and depend on
@@ -991,7 +993,7 @@ loop {
 }
 ```
 
-The baseline on top of it — seats and resilient multiplayer, the per-seat
+The recommended features on top of it — seats and resilient multiplayer, the per-seat
 account picker, Xbox-style glyphs and the input mode, the sync prompts,
 warp mode and the [warp menu](warp-menu.md), common settings, bot ratings
 and headless training — is [`warpzone-kit`](kit.md). C games get the same parts through

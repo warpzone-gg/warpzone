@@ -1,4 +1,4 @@
-//! Warp mode and game switching (design §4, warpzone-game.md §8).
+//! Warp mode and game switching (design §4, warpzone-game.md §7).
 //!
 //! * [`WarpLaunch::from_args`]: `--warpzone-warp`, `--warpzone-players
 //!   <id>,<id>,…` and `--warpzone-handoff <file>` (the launcher's ⚡ Warp

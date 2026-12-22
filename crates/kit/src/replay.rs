@@ -65,7 +65,7 @@ pub const MAX_INPUT_BYTES: usize = 64 * 1024;
 pub const MAX_EVENT_BYTES: usize = 4 * 1024;
 
 /// What the replay viewer, resume and spectators need from a game. Implement it
-/// on the deterministic simulation: the rules of `docs/porting-a-game.md` apply
+/// on the deterministic simulation: the rules in `docs/integration.md` (determinism) apply
 /// to [`ReplayGame::step`]. These are the only calls the kit makes into game
 /// code, and only from inside the replay and spectator calls of this crate.
 pub trait ReplayGame {

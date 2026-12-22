@@ -172,6 +172,7 @@ lc-data-get-tip = Copies your files from your other device over your home networ
 lc-data-getting = Getting the files from { $device }…
 lc-data-got = { $what }: received from { $device }.
 lc-needs = Needs: { $what }
+lc-plays = Engine for { $what } game files
 lc-whats-new = What's new
 lc-badge-preview = preview
 lc-badge-new = new for you

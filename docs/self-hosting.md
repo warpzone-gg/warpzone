@@ -129,7 +129,7 @@ webhook, your own queue) can take both:
 |---|---|---|
 | `url` | none | where new reports go; keep it in this file if it is secret |
 | `project` | `"warpzone"` | the project of feedback about Warpzone itself |
-| `projects` | `{}` | game id → project, e.g. `{ s25coop = "settlers" }`, for receivers that sort by project; a game without an entry is sent with its id as the project |
+| `projects` | `{}` | game id → project, e.g. `{ my-game = "my-project" }`, for receivers that sort by project; a game without an entry is sent with its id as the project |
 | `per_ip_per_hour` | 10 | reports one address may send |
 | `forward_per_hour` | 30 | reports passed on per hour in total; the rest are only kept |
 
@@ -148,7 +148,7 @@ branch = "main"
 path = "games"                    # <id>.toml and art/<id>.jpg
 refresh_minutes = 5
 # Games that keep their descriptor in their own repository (default branch):
-files = ["warpzone-gg/s25coop/packaging/warpzone/s25coop.toml"]
+files = ["example-org/my-game/packaging/warpzone/my-game.toml"]
 # token_file = "/config/github-token"   # optional: private repositories
 ```
 
@@ -211,10 +211,10 @@ reason, and where every served game came from (`local`, `file`, `catalog`);
 
 Uploads stream to disk, so big limits cost the server disk, not memory;
 clients allow a savegame transfer 60 s plus 1 s per 128 KiB
-(`warpzone_core::api::transfer_time`, from 0.3.51). warpzone.gg sets
+(`warpzone_core::api::transfer_time`). warpzone.gg sets
 `blob_max_mb = 512`, `blob_quota_mb = 1024`, `blob_uploads_per_hour = 3000`,
-`writes_per_minute = 300` (2026-11-20: a 112 MB Horizon world, synced as one
-savegame per region file).
+`writes_per_minute = 300`, enough for a game world of a hundred MB or more
+synced as one savegame per region file.
 
 `[federation]` — rooms, the room browser, join codes and invites across
 servers; players of other servers join your rooms as guests `name@their-server`
@@ -328,7 +328,7 @@ also available for aarch64.
 
 The whole platform can run on one small machine at home, reachable from the local
 network and nowhere else, with no GitHub involved: games and the launcher are
-[hosted releases](descriptors.md#hosted-releases), and launchers on a laptop and
+[hosted releases](descriptors.md#hosted-releases), and launchers on computers and
 on Android phones update from it. A static armv7 binary, its config and one
 systemd unit are enough on a Raspberry Pi 4.
 
@@ -364,9 +364,8 @@ systemd unit are enough on a Raspberry Pi 4.
 
 ## Public games and a private beta
 
-Since 0.3.77 (2026-12-21) one server can show some games to everybody and the
-rest only to people with a key. This is how warpzone.gg runs since it went
-public again.
+A server (0.3.77 or later) can show some games to everybody and the rest only
+to people with a key. This is how warpzone.gg runs.
 
 ```toml
 public_games = ["my-game", "other-game"]

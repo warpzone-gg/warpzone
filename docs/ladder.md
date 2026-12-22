@@ -66,11 +66,11 @@ with `seasonal = true` — per season. A submission may include a replay
 (base64, its SHA-256 as `replay_hash`); deterministic games can verify a
 record by replaying it (`GET /api/v1/replays/{hash}`).
 
-`count` boards (2026-11-19) hold a plain number where lower wins (moves,
+`count` boards hold a plain number where lower wins (moves,
 attempts; 0 or more).
 
-**Families** (2026-11-19, asked for a puzzle game with ~600 levels
-× moves and time): `per_key = true` makes one descriptor entry a board per
+**Families** (for example a puzzle game with hundreds of levels, each with
+boards for moves and time): `per_key = true` makes one descriptor entry a board per
 key, `<id>.<key>` (`moves.w1.l3`), made by its first score — no catalog
 entry per level. The game page shows a family as one panel with its ten
 most played boards and their leaders; `GET …/boards/{family}/keys` lists

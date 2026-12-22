@@ -1,5 +1,5 @@
 //! Bots: ratings from self-play, a bot registry, difficulty ladders and a
-//! parallel headless match runner (warpzone-game.md §4 "Bots and bot
+//! parallel headless match runner (warpzone-game.md §3 "Bots and bot
 //! training").
 //!
 //! * [`Rating`] / [`RatingBook`]: OpenSkill (Weng–Lin Plackett–Luce) ratings,

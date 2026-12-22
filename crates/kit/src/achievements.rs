@@ -1,5 +1,5 @@
 //! Achievements per seat: every local player earns them on their own account
-//! (warpzone-game.md §9), offline too.
+//! (warpzone-game.md §8), offline too.
 //!
 //! ```no_run
 //! use warpzone_kit::achievements::Achievements;

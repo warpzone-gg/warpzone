@@ -6,7 +6,7 @@ own CI. The details of every feature are in the
 [integration guide](integration.md); this page is the path from a repository
 to a game in the launcher.
 
-The examples use version `0.3.80` of this repository; pin the one you
+The examples use version `0.3.83` of this repository; pin the one you
 build with and raise it deliberately.
 
 ## 1. The descriptor
@@ -20,6 +20,7 @@ it with every release, so the server always has the one that matches.
 id = "my-game"                    # stable, a-z 0-9 -; also the file name
 name = "My Game"
 tagline = "One line for the library tile."
+# plays = "Some Game Gold Edition"  # the game whose files it plays, if any
 tier = 2
 
 # The releases live on the Warpzone server: `wz publish` puts them there.
@@ -90,12 +91,12 @@ Depend on the crates of this repository, pinned to a release tag:
 
 ```toml
 [dependencies]
-warpzone-core = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.80" }
-warpzone-kit = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.80" }
+warpzone-core = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.83" }
+warpzone-kit = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.83" }
 ```
 
 `warpzone-core` is the client (the same API as the C library, with Rust
-types); `warpzone-kit` is the baseline on top of it: seats and an account per
+types); `warpzone-kit` is the recommended features on top of it: seats and an account per
 controller, the [warp menu](warp-menu.md), achievements, replays, translations
 ([kit](kit.md)). `warpzone-protocol` comes along with them.
 
@@ -146,7 +147,7 @@ on:
     tags: ["v*"]
 
 env:
-  WARPZONE_VERSION: "0.3.80"
+  WARPZONE_VERSION: "0.3.83"
   WARPZONE_RELEASES: https://github.com/warpzone-gg/warpzone/releases/download
 
 jobs:
@@ -191,9 +192,11 @@ in one go and never changes afterwards.
 ## 7. Before the first release
 
 * The game starts and plays without Warpzone; online play is an addition.
-* It ships no files of the original game it may need: the player brings their
-  own copy (`[[data]]` in the descriptor), and the launcher finds it.
-* Its README says what it is based on, that it is not affiliated with or
-  endorsed by the rights holders, and that a lawfully owned copy of the game
-  is needed where that is the case.
+* If it needs files of an original game, `[[data]]` in the descriptor tells
+  the launcher what to look for, and it finds the player's own copy.
+* `name` is the project's own name, and `plays` names the game whose files
+  it plays, so the listing never reads as the original game
+  ([descriptors](descriptors.md#top-level)).
+* The [recommended features](warpzone-game.md) it supports are in its
+  descriptor's `[features]`.
 * The checklists at the end of the [integration guide](integration.md#checklists).

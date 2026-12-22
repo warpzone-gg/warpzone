@@ -3,7 +3,7 @@
 
 web-legal = Rechtliches &amp; Kontakt
 web-nav-games = Spiele
-web-nav-baseline = Warpzone-Spiele
+web-nav-baseline = Empfohlene Funktionen
 web-nav-rooms = Offene Räume
 web-nav-launcher = Launcher
 web-for-agents = Für KI-Agenten
@@ -48,6 +48,7 @@ web-room-approves = Host bestätigt
 web-room-code = Code
 web-join = Beitreten
 web-needs = Benötigt: { $what }
+web-plays = Engine für die Spieldateien von { $what }
 web-deck = <b>Steam Deck:</b> Lade im Desktop-Modus { $file } herunter und öffne es – es installiert den Launcher und fügt ihn mit Bildern zu Steam hinzu, bereit für den Gaming-Modus.
 web-launcher-github = Launcher-Builds auf GitHub
 web-launcher-soon = Das erste Launcher-Release ist unterwegs; bis dahin funktionieren die Spiele auch allein.
@@ -60,7 +61,7 @@ web-stat-games = Spiele
 web-stat-rooms = offene Räume
 web-stat-players = Spieler in Räumen
 web-stat-mods = Mods
-web-games-sub = Jedes Spiel läuft aus deiner eigenen Kopie des Originals. Der Launcher installiert und aktualisiert sie.
+web-games-sub = Spiele, die die Dateien eines Originalspiels brauchen, laufen aus deiner eigenen Kopie. Der Launcher installiert und aktualisiert sie.
 web-rooms-sub = Aktuelle öffentliche Räume. Private Spiele nutzen einen Beitrittscode oder Einladungslink und werden nie aufgelistet.
 web-how = So funktioniert es
 web-how-sub = Keine Konten mit Passwort, keine E-Mail, kein Chat – einfach spielen.
@@ -132,26 +133,26 @@ web-tip-no = noch nicht unterstützt
 web-tip-na = trifft nicht zu
 web-badges-label = Warpzone-Funktionen, die dieses Spiel noch nicht unterstützt
 web-features = Warpzone-Funktionen
-web-features-unstated = Dieses Spiel hat noch nicht angegeben, was es vom <a href="/warpzone-game">Warpzone-Standard</a> unterstützt.
-web-features-sub = Was dieses Spiel heute vom <a href="/warpzone-game">Warpzone-Standard</a> unterstützt. Noch nicht unterstützte Funktionen sind auf seinem Bild markiert, hier und im Launcher.
+web-features-unstated = Dieses Spiel hat noch nicht angegeben, welche der <a href="/warpzone-game">empfohlenen Funktionen</a> es unterstützt.
+web-features-sub = Welche der <a href="/warpzone-game">empfohlenen Funktionen</a> dieses Spiel heute unterstützt. Noch nicht unterstützte Funktionen sind auf seinem Bild markiert, hier und im Launcher.
 web-status-yes = Ja
 web-status-partly = Teilweise
 web-status-no = Noch nicht
 web-status-na = Trifft nicht zu
 web-status-unstated = Keine Angabe
-web-baseline-title = Was ein Warpzone-Spiel ausmacht
-web-baseline-sub = Eine neue Engine für ein Spiel, das du bereits besitzt: Sie spielt das Original aus deiner eigenen Kopie so originalgetreu wie möglich – und bietet zusätzlich alles unten Aufgeführte. Was Spiele noch nicht unterstützen, markieren sie mit diesen Symbolen, durchgestrichen, auf ihrem Bild.
-web-baseline-agents = Für KI-Agenten: Aus einem Spiel ein Warpzone-Spiel machen
+web-baseline-title = Empfohlene Funktionen
+web-baseline-sub = Was wir einem Spiel auf Warpzone empfehlen und was die Bibliothek bei jeder Funktion übernimmt. Was Spiele noch nicht unterstützen, markieren sie mit diesen Symbolen, durchgestrichen, auf ihrem Bild.
+web-baseline-agents = Für KI-Agenten: Warpzone in ein Spiel einbauen
 web-tip-unstated = { $feature }: keine Angabe
 web-matrix-legend = { $yes } ja · { $partly } teilweise · { $no } noch nicht · { $na } trifft nicht zu · ? keine Angabe. Fahre über eine Markierung für Details.
 web-glance = Auf einen Blick
-web-glance-sub = Der Standard, an dem jedes Spiel auf { $name } gemessen wird. Was ein Spiel noch nicht unterstützt, markiert es – mit demselben Symbol, durchgestrichen, auf seinem Bild im Launcher und hier.
+web-glance-sub = Die Funktionen, die wir einem Spiel auf { $name } empfehlen. Was ein Spiel noch nicht unterstützt, markiert es – mit demselben Symbol, durchgestrichen, auf seinem Bild im Launcher und hier.
 web-which = Welches Spiel was bietet
 web-developers = Für Entwickler: das <a href="{ $src }/blob/main/docs/descriptors.md#features"><code>[features]</code></a> des Deskriptors, die <a href="{ $src }/blob/main/docs/integration.md">Integrationsanleitung</a> und <a href="/for-ai-agents">das Briefing für KI-Agenten</a>.
-web-baseline-description = Der Warpzone-Standard: was jedes Warpzone-Spiel bietet und welches Spiel was unterstützt.
+web-baseline-description = Die Funktionen, die wir einem Spiel auf Warpzone empfehlen, was die Bibliothek dafür tut und welches Spiel was unterstützt.
 web-english-only = Dieses Dokument gibt es nur auf Englisch.
 web-agents-formats = Dasselbe als Markdown: <a href="/for-ai-agents.md">/for-ai-agents.md</a> · für Crawler und Agenten: <a href="/llms.txt">/llms.txt</a>
-web-agents-description = Falls du ein Spiel zu einem warpzone.gg-Spiel machen sollst: die Regeln, die Schritte und die Checkliste.
+web-agents-description = Falls du ein Spiel zu einem warpzone.gg-Spiel machen sollst: die Schritte und die Checkliste.
 web-legal-contact = Kontakt: { $link }
 web-legal-no-contact = Diese Instanz hat keine Kontaktadresse veröffentlicht.
 web-legal-description = Was dieser Dienst speichert, wer es sehen kann und wie es gelöscht wird.

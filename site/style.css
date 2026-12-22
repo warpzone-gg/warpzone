@@ -67,6 +67,7 @@ section p.sub { color: var(--muted); margin: 0 0 20px; }
 .card h3 { margin: 0; font-size: 19px; }
 .card h3 a { color: var(--text); }
 .card .tagline { color: var(--muted); font-size: 14.5px; margin: 0; }
+.plays { font-size: 13px; margin: 0 0 4px; }
 .badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .badge.on { border-color: rgba(52,211,153,.5); color: var(--ok); }

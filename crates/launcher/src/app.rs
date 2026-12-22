@@ -3860,6 +3860,9 @@ impl App {
                 }
                 ui.vertical(|ui| {
                     ui.label(RichText::new(&g.desc.name).font(display(32.0)).color(Color32::WHITE));
+                    if let Some(p) = &g.desc.plays {
+                        ui.label(RichText::new(tr!("lc-plays", what = p)).color(MUTED).size(13.5));
+                    }
                     ui.label(RichText::new(&g.desc.tagline).color(MUTED));
                     ui.horizontal_wrapped(|ui| {
                         if let Some(s) = &g.desc.status {

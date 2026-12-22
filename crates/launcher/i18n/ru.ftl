@@ -194,6 +194,7 @@ lc-data-get-tip = Копирует твои файлы с другого тво�
 lc-data-getting = Получение файлов с { $device }…
 lc-data-got = { $what }: получено с { $device }.
 lc-needs = Нужно: { $what }
+lc-plays = Движок для файлов игры { $what }
 lc-whats-new = Что нового
 lc-badge-preview = предварительная
 lc-badge-new = новое для вас

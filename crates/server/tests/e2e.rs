@@ -1409,7 +1409,8 @@ fn the_website_speaks_the_reader_s_language() {
     assert!(
         doc.contains(r#"<html lang="fr">"#)
             && doc.contains(r#"<article class="doc" lang="en">"#)
-            && doc.contains("What makes a Warpzone game")
+            && doc.contains("<h1 id=\"recommended-features\">Recommended features</h1>")
+            && !doc.contains("public:omit")
             && doc.contains(r#"class="notice""#)
     );
     let (_, en_doc) = page_in(&s, "/warpzone-game", "en");

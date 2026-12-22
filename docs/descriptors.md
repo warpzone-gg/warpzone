@@ -28,8 +28,8 @@ Real examples: [`games/`](../games).
 3. Add `[rooms]`, `[[ladder]]`, `[[leaderboards]]`, `[mods]` for what the game
    implements — or `[tier0]` if the launcher should run its lobby.
 4. Add `[[data]]` if players must bring original files.
-5. Fill in [`[features]`](#features): what the game supports of the baseline.
-6. Fill in [`[provenance]`](#provenance) if you want to state how the engine was made; it is optional, and checked when present.
+5. Fill in [`[features]`](#features): which of the recommended features the game supports.
+6. Optionally, [`[provenance]`](#provenance): how the engine was made, checked when present.
 7. Validate, then open a pull request (or drop it into your own instance).
 
 On a private instance, `scripts/new-game.sh` writes the descriptor and
@@ -38,6 +38,12 @@ On a private instance, `scripts/new-game.sh` writes the descriptor and
 Third-party games are welcome: set `third_party = true` (the website shows a
 badge), point `[install]` at their releases, and use `[tier0]` if they can be
 started into a network game from a file or arguments.
+
+**Names.** `name` is the project's own name — the engine's or the fork's —
+and `plays` names the game whose files it plays, so a listing never reads as
+the original game: `name = "Open Castle"` with
+`plays = "Castle Builder II Gold Edition"` shows as *Open Castle*, "Engine for
+Castle Builder II Gold Edition game files".
 
 ## Top level
 
@@ -54,10 +60,11 @@ started into a network game from a file or arguments.
 | `tile` | — | not written in a descriptor: the server sets it in the API's catalog when it hosts a launcher-only tile for the game (`wz tile`), and drops it from descriptor files. Launchers show that tile ahead of SteamGridDB's |
 | `steamgriddb` | integer | the game's [SteamGridDB](https://www.steamgriddb.com) id (`steamgriddb.com/game/<id>`): the launcher's library tile shows its best portrait grid, looked up at run time and cached; players can pick another. Without it, the tile is generated |
 | `tier` | 0–3 | integration [tier](integration.md#tiers) the game implements today; online/ranked/mod badges show only from tier 2 |
-| `local_players` | number | players on one machine with controllers — the controller icon in the library and on the website (the [`[features]`](#features) checklist has its own, baseline-oriented `local_players`) |
+| `local_players` | number | players on one machine with controllers — the controller icon in the library and on the website (the [`[features]`](#features) checklist has its own `local_players`) |
 | `third_party` | bool | not made by this project |
 | `status` | string | badge such as `preview`, `in development` |
 | `requires` | string | what players must bring, shown before installing |
+| `plays` | string | the game whose files this engine plays, when it is not that game itself (`"The Settlers II Gold Edition"`): shown under the name in the launcher and on the website as "Engine for … game files". Up to 120 characters; servers leave it out for clients before 0.3.83 |
 | `hidden` | bool | not listed (still served by id) |
 | `season` | `monthly` \| `quarterly` \| `yearly` | ladder season length (default quarterly) |
 
@@ -98,10 +105,7 @@ puts them there, and no call goes to GitHub. Patterns and `unpack` work as above
 `checksums` is not used. The newest release is the highest
 [semver](https://semver.org) version; prereleases count only with
 `prerelease = true`. A published version never changes. **Only the newest
-release keeps its files** (2026-11-24, the request: "immer nur die neueste Version
-vom Launcher und allen Spielen verfügbar …, damit nicht so viel Platz verbraucht
-wird. Das Change Log muss aber weiterhin mindestens die letzten 10 Releases
-abdecken"): when a version is published (and at every release check, every 15
+release keeps its files**: when a version is published (and at every release check, every 15
 minutes and at start) the server deletes the assets of every older one and keeps
 its `release.json` — notes, name, date — so the changelog still lists the last 10
 releases. Kept besides the newest: the newest stable one while prereleases do not
@@ -248,8 +252,7 @@ File patterns are case-insensitive globs:
 When a found source is a folder (a Steam or GOG install, a disc), the
 launcher copies files of it twice: *Send to my other devices* (desktop,
 Android and `wz send-data`) and the `copy_to` hand-over. `copy` (0.3.28)
-says which (2026-11-07: "copying game files should know which files to
-copy"), so a 6 GB install does not travel for 1.5 GB of data:
+says which, so a 6 GB install does not travel for 1.5 GB of data:
 
 - Lines are paths relative to the folder, `/`-separated, case-insensitive,
   matched at any depth (the player may pick the folder one level higher):
@@ -282,7 +285,7 @@ converts the data; the launcher only finds it.
 
 ## `[features]`
 
-How much of the [Warpzone baseline](warpzone-game.md) the game supports
+Which of the [recommended features](warpzone-game.md) the game supports
 **today**. The launcher draws an icon on the game's tile for every feature
 marked unsupported, the website shows the same icons on the game's card and
 the whole list on its page — so players see at a glance what is missing.
@@ -327,7 +330,7 @@ Every key is optional. **A missing key means unknown** (no icon), `"n/a"`
 means the feature does not apply to this game (no icon), `false` means
 unsupported (icon). Lists also take `false` (none) and `"n/a"`.
 
-| Key | Meets the baseline when | Partial (no icon) | Unsupported (icon) |
+| Key | Supported when | Partial (no icon) | Unsupported (icon) |
 |---|---|---|---|
 | `singleplayer`, `bots`, `online_native`, `archon`, `view_toggle`, `resilient`, `ladder`, `leaderboards`, `glyphs`, `accounts_per_seat`, `offline`, `bot_training`, `mods`, `warp`, `common_settings`, `platforms_equal`, `achievements`, `friends`, `spectators`, `replays`, `replay_resume` | `true` | — | `false` |
 | `local_players` | ≥ 12 | 2–11 | 1 |
@@ -346,13 +349,12 @@ need the same determinism: a game without it marks them `false`.
 `warp_online` (0.3.27) refines `warp` and draws no icon: `false` (or
 `"n/a"`) says the game cannot take over an **online** warp match — it
 does not host or join the hand-off's room by itself — so online switch
-lists leave it out (2026-11-07: an online VERA20k match offered a game
-that joins online games only from its menus). Missing = it
+lists leave it out. Missing = it
 can. Servers before 0.3.27 reject the key.
 
-`vanilla` (0.3.48, 2026-11-19) draws no icon either: `true` says the game
+`vanilla` (0.3.48) draws no icon either: `true` says the game
 has vanilla mode — started with `--warpzone-vanilla` / `WARPZONE_VANILLA=1`
-it looks like the original, without warp UI, Warpzone integration or other
+it runs without warp UI, Warpzone integration or other
 enhancements ([kit](kit.md#vanilla-mode)) — and the launcher shows its
 *Vanilla* button. Servers before 0.3.48 reject the key.
 
@@ -366,9 +368,8 @@ clients before 0.1.12, which would reject it.
 
 ## `[provenance]`
 
-**Required.** How the engine was made, following
-[the provenance process](provenance.md). `check-games` and the catalog loader
-refuse a descriptor without it.
+Optional: how the engine was made, for projects that want to state it.
+`check-games` and the catalog loader check it when it is present.
 
 ```toml
 [provenance]
@@ -380,8 +381,8 @@ licence = "MIT OR Apache-2.0"
 
 | Key | Meaning |
 |---|---|
-| `method` | `observation` (written from observing the game) or `fork` (of a project that passes the same test) |
-| `url` | https link to the repository's `PROVENANCE.md` |
+| `method` | `observation` (written from observing the game) or `fork` (of another project) |
+| `url` | https link to a `PROVENANCE.md` that describes it |
 | `licence` | SPDX id or expression of the engine |
 | `upstream` | https link to the project forked from; required for `fork`, refused otherwise |
 
@@ -411,7 +412,7 @@ match, launcher 0.3.52+; older launchers show no icon for it).
 
 A game whose install folder the launcher cannot read — an Android-only game,
 or one not installed on this device — gets its icons from the server
-(2026-11-20, 0.3.53): `wz publish --descriptor` uploads every relative `icon`
+(0.3.53): `wz publish --descriptor` uploads every relative `icon`
 without `*` that is a file next to the descriptor, so with the descriptor in
 `packaging/warpzone/` the art lives in `packaging/warpzone/achievements/`.
 Launchers try the install folder first, then the server's copy
@@ -422,7 +423,7 @@ descriptor is only mentioned by `wz publish` (it may ship in the packages).
 `name` (up to 100 characters) and `description` (up to 400) map language tags to
 text, and `en` is required in both. At most 1000 achievements per game.
 
-`scope` says who earns it (2026-11-09), and the launcher shows it on the
+`scope` says who earns it, and the launcher shows it on the
 achievement:
 
 | `scope` | Who earns it | Example | Unlock with |
@@ -439,7 +440,7 @@ refuse a descriptor with `scope`, and clients before 0.3.35 get it without.
 
 ```toml
 [steam]
-name = "The Settlers II: Coop"     # name in the Steam library (default: name)
+name = "My Game"                   # name in the Steam library (default: name)
 capsule = "https://…/capsule.png"  # 600×900
 wide = "https://…/wide.png"        # 920×430
 hero = "https://…/hero.png"        # 1920×620

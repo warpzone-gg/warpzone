@@ -4,8 +4,7 @@
 `--server URL` (or `WARPZONE_SERVER`) selects an instance; `WARPZONE_HOME`
 selects another data directory (a second identity, for testing).
 `wz help` lists everything; `-h` or `--help` after any command shows the
-same help and runs nothing (2026-11-07: before, `wz delete-account --help`
-deleted the account).
+same help and runs nothing.
 
 ## Account
 
@@ -78,10 +77,10 @@ wz installed
 wz launch gtetrinet-ng
 wz updates gtetrinet-ng 0.1.6  # is there something newer, what changed
 wz changelog gtetrinet-ng
-wz find-data s25coop           # look for the original game files it needs
+wz find-data my-game           # look for the original game files it needs
 wz fetch-data example-game     # download freeware data the descriptor allows (pinned checksum)
-wz send-data s25coop           # offer the files found here to your other devices (same account, same network)
-wz get-data s25coop            # on the other device: fetch them into <home>/received/
+wz send-data my-game           # offer the files found here to your other devices (same account, same network)
+wz get-data my-game            # on the other device: fetch them into <home>/received/
 wz rollback gtetrinet-ng
 wz uninstall gtetrinet-ng
 ```

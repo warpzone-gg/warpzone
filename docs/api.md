@@ -68,7 +68,7 @@ client library does this transparently). Limit: `logins_per_ip_per_minute`.
 | GET | `/games/{game}` | one descriptor |
 | GET | `/catalog` | where the games come from: `{"catalog": null \| {source, commit, checked, updated, error, games, rejected: {file: reason}, files: [{source, game, error}]}, "origin": {game: "local" \| "file" \| "catalog"}}` ([`[catalog]`](self-hosting.md#configuration)) |
 | GET | `/games/{game}/release` | `ReleaseInfo`: newest release, assets per platform (`linux`, `windows`, `deck`, `portmaster`), notes, checksum file URL. `{game}` = `launcher` for the launcher |
-| GET | `/games/{game}/achievements/{id}/icon` | an achievement's icon as `wz publish` uploaded it (PNG or JPEG), `404` without one. Launchers from 0.3.53 fetch it when a relative `icon` is not in the install folder (0.3.53) |
+| GET | `/games/{game}/achievements/{id}/icon` | an achievement's icon as `wz publish` uploaded it (PNG or JPEG), `404` without one. Launchers from 0.3.53 fetch it when a relative `icon` is not in the install folder |
 | GET | `/games/{game}/tile` | the server's launcher-only tile (PNG or JPEG), `404` without one. `/games` and `/games/{game}` name it as `tile` (a short hash of the image) for clients from 0.3.7; the website never links it |
 | GET | `/games/{game}/changelog` | `[ChangelogEntry]`: recent releases, newest first, with Markdown notes |
 | GET | `/games/{game}/updates?current=<version>` | `UpdateInfo`: `update_available`, `latest`, `changes` newer than `current` |
@@ -100,12 +100,12 @@ for any other `{game}`, and for the launcher, it is a wrong token (`401`).
 
 | Method | Path | Description |
 |---|---|---|
-| PUT | `/publish/{game}/descriptor` | the TOML body, up to 256 KiB, validated like the catalog (`[provenance]` required, `id` = `{game}`, `hosted = true`), written to `games_dir` and live at once |
+| PUT | `/publish/{game}/descriptor` | the TOML body, up to 256 KiB, validated like the catalog (`id` = `{game}`, `hosted = true`; `[provenance]` optional, checked when present), written to `games_dir` and live at once |
 | PUT | `/publish/{game}/art` | a JPEG up to 4 MiB: `games_dir/art/<game>.jpg` |
-| PUT | `/publish/{game}/achievements/{id}/icon` | an achievement's icon, a PNG or JPEG up to 512 KiB, for an `{id}` the game's descriptor lists (`404` otherwise): `games_dir/achievement-icons/<game>/<id>.img`. `wz publish --descriptor` sends every relative `icon` found next to the descriptor (0.3.53) |
+| PUT | `/publish/{game}/achievements/{id}/icon` | an achievement's icon, a PNG or JPEG up to 512 KiB, for an `{id}` the game's descriptor lists (`404` otherwise): `games_dir/achievement-icons/<game>/<id>.img`. `wz publish --descriptor` sends every relative `icon` found next to the descriptor |
 | PUT, DELETE | `/publish/{game}/tile` | the launcher-only library tile: a PNG or JPEG up to 4 MiB (portrait 2:3), `games_dir/tiles/<game>.img`; any catalog game, hosted or not. Answers `{game, size, tile}`. `wz tile <game> <file>` / `--remove` |
 | PUT | `/publish/{game}/{version}/{asset}` | one file, streamed to disk, up to 1 GiB (`413`). `x-warpzone-sha256` is optional: the upload fails if the hash differs. Answers `{name, size, sha256}`. Replaces an earlier upload of that name until finalised |
-| POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes}`: the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. The files of every older version are deleted then (their notes stay in the changelog; 2026-11-24, [hosted releases](descriptors.md#hosted-releases)) |
+| POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes}`: the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. The files of every older version are deleted then (their notes stay in the changelog; [hosted releases](descriptors.md#hosted-releases)) |
 
 `{version}` is semver, `{asset}` 1–128 of `A-Z a-z 0-9 . _ + -`, without a leading
 dot or `..`. `finalise` needs an asset that matches a platform of the descriptor
@@ -341,7 +341,7 @@ unanswered requests and 1000 blocks per account.
 
 ## Online parties
 
-Feature `party` (2026-11-17). Friends on other devices play together: the
+Feature `party`. Friends on other devices play together: the
 launcher's *Who plays?* adds them to its party, the leader starts a game, and
 the room the leader hosts reaches the others, whose launchers join it with
 their own local players ([launcher](launcher.md#online-party)). In memory
@@ -374,7 +374,7 @@ account's other devices, nobody else. All routes are 👤.
 | PUT | `/transfers/{id}` | make or renew an offer; `id` 16–64 of `[A-Za-z0-9_-]`, chosen by the sender. Body `TransferOffer` `{"game", "data", "label"?, "name", "kind": "file"\|"zip", "size", "sha256", "addrs": ["ip:port"], "key": hex AES-256, "device"?}` → the offer with `expires_in` (300 s). `400` unless the game has that `[[data]]`, `403` if another device made the offer. At most 8 per account, 120 PUTs an hour |
 | GET | `/transfers?game=` | the offers of the account's other devices (not the caller's own), `game` optional |
 | DELETE | `/transfers/{id}` | the device that made it withdraws it |
-| PUT | `/transfers/wants/{game}/{data}` | this device misses files of a requirement it received before (its `copy` list grew, 0.3.74). Body `TransferWant` `{"missing": ["copy line"], "device"?}` → the want with `game`, `data`, `expires_in` (24 h). `400` unless the game has that `[[data]]`; at most 16 per account, 120 PUTs an hour. The account's other devices that have the files offer them again by themselves |
+| PUT | `/transfers/wants/{game}/{data}` | this device misses files of a requirement it received before (its `copy` list grew). Body `TransferWant` `{"missing": ["copy line"], "device"?}` → the want with `game`, `data`, `expires_in` (24 h). `400` unless the game has that `[[data]]`; at most 16 per account, 120 PUTs an hour. The account's other devices that have the files offer them again by themselves |
 | GET | `/transfers/wants` | the wants of the account's other devices |
 | DELETE | `/transfers/wants/{game}/{data}` | this device withdraws its want (it has the files now) |
 
@@ -462,7 +462,7 @@ POST /api/v1/sync/my-game/kv
 → {"rev": 13,
    "results": [{"key": "progress", "status": "ok", "rev": 13},
                {"key": "options", "status": "conflict", "rev": 9,
-                "server": {"key": "options", "value": {"music": 0.2}, "rev": 9, "updated_at": 1792800000, "device": "laptop"}}]}
+                "server": {"key": "options", "value": {"music": 0.2}, "rev": 9, "updated_at": 1792800000, "device": "desktop"}}]}
 ```
 
 Each entry is `ok`, `conflict` or `rejected` (with `message`: invalid key,
@@ -492,8 +492,8 @@ limited per account (`[sync] writes_per_minute`, `blob_uploads_per_hour`;
 ## Website routes
 
 `/`, `/games/{id}`, `/games/{id}/mods/{name}`, `/join/{room}` (invite
-landing page; the `#secret` stays in the browser), `/warpzone-game` (what
-makes a Warpzone game, from `docs/warpzone-game.md`, with every game's
+landing page; the `#secret` stays in the browser), `/warpzone-game` (the
+recommended features, from `docs/warpzone-game.md`, with every game's
 `[features]`), `/for-ai-agents` and `/for-ai-agents.md` (`docs/for-ai-agents.md`),
 `/legal` (what is stored, who sees it, how to delete it, with `legal_email`),
 `/download` (the launcher for every platform), `/download/{platform}` (a redirect

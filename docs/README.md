@@ -3,12 +3,12 @@
 | If you want to… | Read |
 |---|---|
 | understand the pieces and how they fit | [Overview](overview.md) |
-| know what makes a Warpzone game (the baseline) | [What makes a Warpzone game](warpzone-game.md) |
-| turn a game into a Warpzone game (people and AI agents) | [Provenance](provenance.md), [For AI agents](for-ai-agents.md), [Porting a game](porting-a-game.md) |
+| know which features we recommend for a game, and what the library does for each | [Recommended features](warpzone-game.md) |
+| turn a game into a Warpzone game (people and AI agents) | [For AI agents](for-ai-agents.md) |
 | play: launcher, rooms, private games, Steam, game files | [Player guide](players.md) |
 | add Warpzone to a game (any tier) | [Integration guide](integration.md) |
-| build the warp menu every game shows (tabs, players, options, saves, switch game; with the prototype) | [The warp menu](warp-menu.md) |
-| give a game the baseline: seats, account per controller, glyphs, sync prompts, warp menu, bots | [warpzone-kit](kit.md) |
+| build the warp menu (tabs, players, options, saves, switch game; with the prototype) | [The warp menu](warp-menu.md) |
+| give a game the recommended features: seats, account per controller, glyphs, sync prompts, warp menu, bots | [warpzone-kit](kit.md) |
 | describe a game to Warpzone (ours or third-party) | [Game descriptors](descriptors.md) |
 | publish mods, or make a game load them | [Mods](mods.md) |
 | moderate mods and reports | [Moderation](moderation.md) |

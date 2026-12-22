@@ -125,7 +125,7 @@ h3{margin:4px 0 10px;font-size:14px;text-transform:uppercase;letter-spacing:.08e
 .saves .row .avs svg{width:26px;height:26px}
 .shot{width:120px;height:68px;border-radius:10px;flex:none;position:relative;overflow:hidden}
 input.name{flex:1;min-width:220px;padding:11px 12px;border-radius:12px;border:1px solid #3a4280;background:#0f1226;color:#fff;font:inherit}
-/* "Wer spielt?" (2026-11-18): one big controller for everyone, ⧉ = full-screen list; never scrolls */
+/* "Wer spielt?": one big controller for everyone, ⧉ = full-screen list; never scrolls */
 #wp{position:absolute;inset:0;z-index:9;display:none;flex-direction:column;background:radial-gradient(ellipse at 50% 45%,#1d2350,#090b17 78%);user-select:none;-webkit-user-select:none}
 #wp.on{display:flex}
 #wp .gl{display:inline-flex}
@@ -256,7 +256,7 @@ body.padon #menu{padding:1.5cqmin}
 .row.slim{padding:7px 12px;margin-bottom:6px}.row.slim .nm{font-size:14.5px}.row.slim .sub{font-size:12.5px;margin-top:2px}
 /* shared figure cards: one per figure, every local controller has its own marker (--cc = that player's colour) */
 .body.fit{overflow:hidden;display:flex;flex-direction:column;gap:8px}.body.fit .toolbar{margin-bottom:0;flex-wrap:nowrap;overflow:hidden}.body.fit .toolbar .btn{flex:none}.body.fit .toolbar .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-/* the cards always fit the screen (2026-11-16): the grid is sized by fitCards(), only the rows inside a card scroll */
+/* the cards always fit the screen: the grid is sized by fitCards(), only the rows inside a card scroll */
 .egrid{flex:1;min-height:0;display:grid;gap:8px}
 .ecard{background:#151a31;border:1px solid var(--line);border-top:4px solid var(--fc);border-radius:14px;padding:6px;display:flex;flex-direction:column;gap:5px;min-height:0;min-width:0;overflow:hidden}
 .erows{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:4px;overscroll-behavior:contain;scrollbar-width:thin}
@@ -266,7 +266,7 @@ body.padon #menu{padding:1.5cqmin}
 .eopt.cur.idle{outline-style:dashed}.mk.idle{background:transparent;color:var(--cc);border:1px dashed var(--cc);opacity:.75}
 .egrid.tiny .ecard .eh .s,.egrid.tiny .ecard .crest{display:none}.egrid.narrow .ecard .marks{display:none}.egrid.narrow .ecard .eh{gap:4px}.egrid.tiny .eopt .arr{display:none}.egrid.tiny .eopt .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.egrid.tiny .eopt .own{display:none}.egrid.narrow .eopt{grid-template-columns:minmax(0,1fr);gap:0}.egrid.narrow .eopt .lab{font-size:10.5px;color:var(--dim)}.egrid.narrow .eopt .val{justify-content:flex-end}.egrid.narrow .eopt .val .v{max-width:100%}.egrid.narrow .eopt.menu .msum{max-width:100%;text-align:left}.egrid.tiny .ecard .eh .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.egrid.tiny .eopt.menu .msum{max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.egrid.tiny .eopt .val .v{max-width:92px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.egrid.tiny .ecard .eh .t{font-size:13.5px}.egrid.tiny .ecard{padding:4px;gap:3px}.egrid.tiny .erows{gap:3px;padding:3px}.egrid.tiny .ecard .fa{width:30px;height:30px}.egrid.tiny .ecard .fa svg{width:26px;height:26px}
 .ecard.done{opacity:.72}
-/* the cards take the whole window (2026-11-16): no tab bar, no footer, and the cards grow with the room they get */
+/* the cards take the whole window: no tab bar, no footer, and the cards grow with the room they get */
 .win.cards #tabs,.win.cards #foot{display:none}.win.cards{width:100%}
 /* --z is set by fitCards(): as large as the fullest card's base rows allow, collapsed submenus not counted */
 .egrid .ehw,.egrid .erows{zoom:var(--z,1)}
@@ -298,7 +298,7 @@ body.padon #menu{padding:1.5cqmin}
 .dots i.none{background:transparent!important;border:1.5px dashed #8a90c0}
 h3.sec{margin-top:18px}.secnote{font-size:12.5px;color:var(--dim);margin:-6px 0 8px}
 @container wz (max-width:760px){.hubhead,.hub{gap:16px}.hub .c2::before,.hub .c3::before{left:-13px}.cell{padding:5px 7px;gap:6px}.cell .t{font-size:13.5px}.cell .s{font-size:11.5px}.cell .ic{font-size:18px;width:20px}.cell .fa{width:32px;height:32px}.cell .fa svg{width:28px;height:28px}.cell .crest{display:none}}
-/* a submenu row must not look like an option with a missing ‹ (2026-11-16) */
+/* a submenu row must not look like an option with a missing ‹ */
 .opt.menu{background:#141a33;border-left:4px solid var(--acc2)}.opt.menu .lab{display:flex;align-items:center;gap:8px}.opt.menu .sub{color:var(--acc2);font-size:15px}.opt.menu .val{gap:10px}.opt.menu .msum{color:var(--dim);font-size:14px}.opt.menu .go{pointer-events:none;font-size:12.5px;font-weight:700;color:var(--acc2);border:1px solid var(--acc2);border-radius:99px;padding:2px 10px;white-space:nowrap}
 .crumb{font-weight:700;color:#d6d9ff}
 .chip.pp{background:#1d3550;color:#9fd0ff;font-weight:500;font-size:11.5px}
@@ -387,21 +387,21 @@ const LIBRARY=[
  {id:"archers",name:"Arrow Arena",e:"🏹",max:12,local:12,c:["#8d6e63","#1b5e20"]},
  {id:"duel",name:"Duel Cards",e:"🔴",max:12,local:12,c:["#ef5350","#263238"]},
  {id:"puzzle",name:"Puzzle Blocks",e:"🐑",max:12,local:12,c:["#f8bbd0","#212121"]},
- {id:"tetrinet",name:"Tetrinet",e:"🧱",max:8,local:8,c:["#26c6da","#311b92"]},
- {id:"siedler",name:"Die Siedler II",e:"🏰",max:7,local:4,c:["#9ccc65","#3e2723"]},
- {id:"yr",name:"Yuris Rache",e:"🪖",max:8,local:4,c:["#ab47bc","#b71c1c"]},
- {id:"quake",name:"Quake III Arena",e:"🔫",max:16,local:4,c:["#ff7043","#212121"]},
+ {id:"tetrinet",name:"GTetrinet NG",e:"🧱",max:8,local:8,c:["#26c6da","#311b92"]},
+ {id:"siedler",name:"Return to the Roots",e:"🏰",max:7,local:4,c:["#9ccc65","#3e2723"]},
+ {id:"yr",name:"VERA20k",e:"🪖",max:8,local:4,c:["#ab47bc","#b71c1c"]},
+ {id:"quake",name:"Spearmint",e:"🔫",max:16,local:4,c:["#ff7043","#212121"]},
  {id:"horizon",name:"Horizon",e:"⛏️",max:16,local:4,c:["#66bb6a","#4e342e"]},
- {id:"diablo",name:"Diablo",e:"😈",max:4,local:4,c:["#b71c1c","#000"]},
- {id:"diablo2",name:"Diablo II",e:"👹",max:4,local:4,c:["#8d6e63","#1a0000"]},
+ {id:"diablo",name:"DevilutionX",e:"😈",max:4,local:4,c:["#b71c1c","#000"]},
+ {id:"diablo2",name:"d2decomped",e:"👹",max:4,local:4,c:["#8d6e63","#1a0000"]},
  {id:"pills",name:"Pill Panic",e:"💊",max:2,local:2,c:["#fff176","#d32f2f"]},
  {id:"jumper",name:"Pixel Jumper",e:"🍄",max:4,local:4,c:["#e53935","#90caf9"]},
  {id:"rover",name:"Space Rover",e:"🐗",max:2,local:2,c:["#78909c","#0d47a1"]},
  {id:"racers",name:"Tiny Racers",e:"🏎️",max:4,local:4,c:["#ffca28","#424242"]},
- {id:"siedler4",name:"Die Siedler IV",e:"🌾",max:8,local:1,c:["#aed581","#33691e"]},
+ {id:"siedler4",name:"Wusel Engine",e:"🌾",max:8,local:1,c:["#aed581","#33691e"]},
  {id:"ttd",name:"OpenTTD",e:"🚂",max:12,local:1,c:["#5c6bc0","#1b0000"]},
- {id:"generals",name:"C&C Generals",e:"🎖️",max:8,local:1,c:["#bcaaa4","#263238"]},
- {id:"jk2",name:"Jedi Outcast",e:"⚔️",max:32,local:1,c:["#4dd0e1","#000"]},
+ {id:"generals",name:"GeneralsX",e:"🎖️",max:8,local:1,c:["#bcaaa4","#263238"]},
+ {id:"jk2",name:"JK2MV",e:"⚔️",max:32,local:1,c:["#4dd0e1","#000"]},
  {id:"opents",name:"OpenTS",e:"🛰️",max:8,local:1,c:["#f06292","#00acc1"]}
 ];
 /* accounts the Warpzone launcher on this device already knows; a person picks one when they take a controller */
@@ -497,11 +497,11 @@ const GAMES={
   extra:(s,i)=>`Leben übrig: ${3-i%3}`,
   opts:[["Modus",["Jeder gegen jeden","2 gegen 2"],0,""],["Leben",["1","3","5","9","∞"],1,"",null,{per:true}],["Arena",["Zufall","Level 1","Level 2","Level 3","Level 4","Level 5"],0,"Wechselt sofort. Vorher wird automatisch gespeichert; Leben, Siege und Waffen bleiben.","Leben, Siege und Waffen"],["Waffen",["Alle","Nur Nahkampf","Nur Raketen"],0,"",null,{per:true}],["Bonuskisten",["Aus","Selten","Normal","Oft"],2,""],["Musik",["An","Aus"],0,""]],
   sum:o=>`${o[0]} · ${o[1]} Leben`},
- yr:{name:"Yuris Rache",max:8,variants:{label:"Fraktion",list:["Alliierte","Sowjets","Yuri"]},bots:2,crest:true,
+ yr:{name:"VERA20k",max:8,variants:{label:"Fraktion",list:["Alliierte","Sowjets","Yuri"]},bots:2,crest:true,
   extra:(s,i)=>`Geld: ${(12000-i*1300).toLocaleString("de-DE")} · Einheiten: ${40-i*4}`,
   opts:[["Modus",["Gefecht","Teams","Koop gegen KI"],0,""],["Karte",["Gletscherbucht","Insel der Feinde","Lake Blitzen","Zufall"],0,"Wechselt sofort. Vorher wird automatisch gespeichert; Gebäude werden im alten Layout wieder aufgebaut (nur so weit verschoben wie nötig), Einheiten, Geld, Upgrades und Tech kommen mit.","Basis, Einheiten, Geld und Upgrades"],["Startgeld",["5.000","10.000","20.000","30.000"],1,"Gnadenlose KIs bekommen 50 % mehr, außer ihr Startgeld ist in ihrer Figurenkarte eigens eingestellt. Gilt ab dem nächsten Neustart.",null,{per:true,ai:(s,v)=>aiLvl(s)==3?{v:(parseInt(v.replace(".",""))*1.5).toLocaleString("de-DE"),why:"50 % KI-Bonus"}:null}],["Starteinheiten",["0","5","10"],1,"",null,{per:true}],["Superwaffen",["An","Aus"],0,"Pro Spieler: wer sie aus hat, kann keine bauen.",null,{per:true}],["Kisten",["An","Aus"],0,"Gehören zur Karte und gelten deshalb für alle gleich."],["Einheiten aus Kisten",["An","Aus"],0,"Ob eine Kiste diesem Spieler auch Einheiten geben kann; sonst nur Geld, Heilung und Beförderung.",null,{per:true,when:o=>o[5]==0}],["Bauen an alliierten Bauhöfen",["An","Aus"],0,"",null,{per:true}],["Tech-Level",["1","5","10"],2,"",null,{per:true}],["Spielgeschwindigkeit",["1","2","3","4","5","6"],3,"Für alle gleich."]],
   sum:o=>`${o[0]} · ${o[1]}`},
- siedler:{name:"Die Siedler II",max:7,variants:{label:"Volk",list:["Römer","Wikinger","Nubier","Japaner"]},bots:1,crest:true,
+ siedler:{name:"Return to the Roots",max:7,variants:{label:"Volk",list:["Römer","Wikinger","Nubier","Japaner"]},bots:1,crest:true,
   extra:(s,i)=>`Land: ${18-i*2} % · Soldaten: ${24-i*3}`,
   opts:[["Ziel",["Alle Gegner besiegen","75 % des Landes","Kein Ziel"],0,""],["Startwaren",["Wenig","Normal","Viel"],1,"Gilt ab dem nächsten Neustart.",null,{per:true}],["Karte",["Grüne Hügel","Die vier Seen","Wüstenpass"],0,"Wechselt sofort. Vorher wird automatisch gespeichert; Gebäude werden im alten Layout wieder aufgebaut (nur so weit verschoben wie nötig), Siedler, Soldaten, Waren und Werkzeuge kommen mit.","Gebäude, Siedler, Soldaten und Waren"],["Erkundung",["Aus","Klassisch","Nebel des Krieges"],1,""],["Friedenszeit",["Aus","15 Min.","30 Min.","60 Min."],0,""],["Tempo",["Langsam","Normal","Schnell","Sehr schnell"],1,""]],
   sum:o=>`${o[0]} · ${o[1]}`}
@@ -590,8 +590,8 @@ function playersHtml(){
  const full=g.slots.length>=gd.max;
  let h=`<div class="toolbar"><button class="btn pri" data-nav data-k="addp" data-act="addHuman" ${full?"disabled":""}>＋ Spieler</button><button class="btn" data-nav data-k="addai" data-act="addAI" ${full?"disabled":""}>＋ KI</button><button class="btn" data-nav data-k="editall" data-act="editAll" ${g.slots.length?"":"disabled"}>✎ Figuren einstellen</button><button class="btn" data-nav data-k="inv" data-act="invite">🌐 Online einladen</button><span class="note">${g.slots.length} von ${gd.max} Figuren · ${S.devices.length} Gerät${S.devices.length>1?"e":""}</span></div>`;
  const pa=primaryOf(),pinfo=PRIMARY_INFO[S.game];
- /* no Hauptkonto bar (2026-11-16): the ★ on the player says it */
- /* one list, no sub-headings (2026-11-15: the sections were overwhelming). A missing link shows in its own cell, dashed:
+ /* no Hauptkonto bar: the ★ on the player says it */
+ /* one list, no sub-headings. A missing link shows in its own cell, dashed:
     "niemand · steht still", "＋ Figur geben", "Wer spielt?". Order: playing, KI, figures nobody steers, players without a figure, free controllers */
  h+=`<div class="hubhead"><span>Eingabe · Gerät</span><span>Spieler</span><span>Figur im Spiel</span></div>`;
  const seated=[];g.slots.forEach(s=>{if(s.ctrl&&s.ctrl!="ai"&&!seated.includes(s.ctrl))seated.push(s.ctrl)});
@@ -624,9 +624,9 @@ function protoHtml(){return `<div class="row proto slim" data-nav data-k="pv" da
 
 function optRow(k,label,value,help,extra=""){return `<div class="opt" data-nav data-k="${k}" data-opt="${k}"><div class="lab">${label}</div><div class="val">${extra||`<span class="arr" data-act="dec" data-o="${k}">‹</span><span class="v" data-act="optlist" data-o="${k}">${value}</span><span class="arr" data-act="inc" data-o="${k}">›</span>`}</div>${help?`<div class="help">${help}</div>`:""}</div>`}
 
-/* figures are set up by everyone at once (2026-11-15): one card per figure, side by side, and every local controller has its
+/* figures are set up by everyone at once: one card per figure, side by side, and every local controller has its
    own marker in its own card. Up/down picks a row, left/right changes it, A opens the value list or a submenu inside the card, B goes
-   back one level and at the top says "fertig". The cards always fit the screen; only the rows inside a card scroll (2026-11-16).
+   back one level and at the top says "fertig". The cards always fit the screen; only the rows inside a card scroll.
    Directly in the card is only what the base game lets one player choose (control, faction/archer, team); the rest sits in
    collapsed submenus: Spielregeln (per-player overrides), Aussehen, Platz. */
 function editors(){const g=G();return S.devs.filter(d=>d.on&&d.who&&device(d.device).here&&g.slots.some(s=>s.ctrl==d.who))}
@@ -665,7 +665,7 @@ function menuSumOf(s,k){const gd=GAMES[S.game];
  if(k=="g-look")return COLORS[s.color][0]+(gd.variants.look?` · ${gd.variants.list[s.variant]}`:"");
  return s.ctrl=="ai"?"":s.idle=="ki"?"ohne Spieler: KI":"ohne Spieler: steht"}
 /* a marker counts once its controller has pressed something in the cards. Only those have to say "fertig" before the view goes
-   back by itself, so nobody waits for a controller that never joined in (2026-11-16) */
+   back by itself, so nobody waits for a controller that never joined in */
 function activeEditors(){const ed=editors();return ed.filter(d=>S.cur[d.id]&&S.cur[d.id].used)}
 function allDone(){return activeEditors().every(d=>S.cur[d.id].done)}
 function editTopHtml(ed){const as=asInput(),act=activeEditors(),open=act.filter(d=>!S.cur[d.id].done);
@@ -707,7 +707,7 @@ function fitCards(){const gr=document.querySelector("#body.fit .egrid");if(!gr)r
  const r=Math.ceil(n/best),v=`${best}/${r}`;
  if(gr._fit!=v){gr._fit=v;gr.style.gridTemplateColumns=`repeat(${best},minmax(0,1fr))`;gr.style.gridTemplateRows=`repeat(${r},minmax(0,1fr))`}
  const cw=(W-gap*(best-1))/best,ch=(H-gap*(r-1))/r;zoomCards(gr,cw);gr.classList.toggle("tiny",cw<190||(H-gap*(r-1))/r<190);gr.classList.toggle("narrow",cw<150)}
-/* the cards grow with the room they have (2026-11-16: "die Spieler an sich größer machen"). Only the rows that are always
+/* the cards grow with the room they have. Only the rows that are always
    there are measured, not open submenus or value lists, and only when the room or the number of cards changes, so the size does not
    jump while someone moves or opens something; what does not fit then scrolls inside its card */
 function zoomCards(gr,cw){const key=`${gr.clientWidth}x${gr.clientHeight}x${gr.children.length}`;if(gr._zk==key)return;gr._zk=key;gr.style.setProperty("--z","1");let z=1.8;
@@ -730,7 +730,7 @@ function editKey(inp,b){if(S.detail==null||S.tab!="players"||!S.open||modalOn())
  if(!["u","d","l","r","a","b","lb","rb"].includes(b))return false;
  const g=G(),s=g.slots.find(x=>x.id==c.sid),rows=editRows(s);let j=curRow(c,s);const r=rows[j],k=r.k;
  c.used=true;
- /* LB/RB move this controller's marker to the previous/next figure, on the same row where it has one (2026-11-16) */
+ /* LB/RB move this controller's marker to the previous/next figure, on the same row where it has one */
  if(b=="lb"||b=="rb"){const n=g.slots.length,t=g.slots[(g.slots.indexOf(s)+(b=="lb"?-1:1)+n)%n];c.sid=t.id;c.list=null;c.done=false;
   if(c.key=="h-fig"||!editRows(t).some(r=>r.k==c.key))c.key=allRows(t).some(r=>r.k==c.key)&&c.key!="h-fig"?c.key:firstKey(t);render();showCur(inp);return true}
  if(c.done){if(b!="b"){c.done=false;render()}return true}
@@ -805,8 +805,7 @@ function gamesHtml(){
  return h}
 
 /* a key press re-renders, but only what changed is written to the page: every part keeps the HTML it last got and is left
-   alone when it would get the same again (2026-11-16: the menu had become slow, mostly from rebuilding every card,
-   avatar and the blurred backdrop on each press) */
+   alone when it would get the same again, so a press does not rebuild every card, avatar and the backdrop */
 function patch(el,html){if(el._h!==html){el._h=html;el.innerHTML=html;return true}return false}
 function render(){
  const keep=focusKey();
@@ -859,7 +858,7 @@ function move(dir){
  ensureFocus();const cur=focused;if(!cur)return;
  if(cur.dataset.opt&&(dir=="l"||dir=="r")){changeOpt(cur.dataset.opt,dir=="l"?-1:1);return}
  if(cur.dataset.tab&&(dir=="l"||dir=="r")){cycleTab(dir=="l"?-1:1);return}
- /* ▶ on a submenu row opens it, ◀ inside a submenu goes up (the owner pressed ▶ and nothing happened) */
+ /* ▶ on a submenu row opens it, ◀ inside a submenu goes up */
  if(cur.dataset.menu&&dir=="r"){ACT.menuOpen(cur);return}
  if(S.tab=="mode"&&S.menu&&dir=="l"&&!cur.dataset.opt){menuUp();return}
  /* a row's own buttons (✕, Umbenennen) sit inside the row, so geometry never reaches them: left/right walks row → its buttons */
@@ -1055,8 +1054,8 @@ function oskOn(){return !!oskState&&modalOn()}
 function oskType(c){oskState.v=(oskState.v+(oskState.lower?c.toLowerCase():c)).slice(0,40);if(oskState.lower===false&&oskState.once)oskState.lower=true;oskDraw()}
 function oskDel(){oskState.v=oskState.v.slice(0,-1);oskDraw()}
 function oskDone(){const st=oskState;oskState=null;closeModal();st.done(st.v.trim())}
-/* ---------- "Wer spielt?" (2026-11-18) ----------
-   ONE big controller for all controllers of this device at once (the request: "Einen großen Controller anzeigen").
+/* ---------- "Wer spielt?" ----------
+   ONE big controller for all controllers of this device at once.
    Every button except ☰ and ⧉ is an account, in the order the accounts were added: A B X Y, the D-pad, the left and the
    right stick in their four directions, LB RB LT RT, L3 R3 (22). Each controller presses the button of whoever holds it;
    its colour marks that name. ☰ starts at once with what is chosen; a controller without a choice does not play.
@@ -1213,7 +1212,7 @@ function wpRender(){if(!wpEl){wpEl=document.createElement("div");wpEl.id="wp";$(
  const paused=W.view=="pad"&&ty?`<div class="wpcd">${W.who.filter(id=>W.typ[id]).map(wpTag).join(", ")} tippt in der Liste weiter · <span class="gl st">⧉</span></div>`:"";
  patch(wpEl,top+(W.view=="pad"?wpPadHtml():wpListHtml())+count+paused+`<div class="wpft">${hint}</div>`);
  if(W.view=="list")wpFit()}
-/* the list never scrolls (2026-11-18): columns and size are chosen so that every entry fits, however many there are */
+/* the list never scrolls: columns and size are chosen so that every entry fits, however many there are */
 function wpFit(){const gr=$("#wp .wpl");if(!gr||!S.wp)return;const n=gr.children.length,box=gr.parentElement,Wd=box.clientWidth,H=box.clientHeight,gap=8;let best=null;
  for(let c=1;c<=n;c++){const r=Math.ceil(n/c),w=(Wd-(c-1)*gap)/c,h=(H-(r-1)*gap)/r,sz=Math.min(h,w/4.6,78);if(!best||sz>best.sz)best={c,r,sz,h:Math.min(h,78)}}
  const key=`${best.c}x${best.r}x${best.h|0}`;S.wp.cols=best.c;if(gr._k==key)return;gr._k=key;
@@ -1301,7 +1300,7 @@ const ACT={
  switch(e){const id=e.dataset.g,l=LIBRARY.find(x=>x.id==id),why=gameFit(l);
   if(id==S.game){toast("Läuft gerade");return}
   if(why){toast(`Geht nicht: ${why}`);return}
-  if(!GAMES[id]){toast(`(Prototyp) ${l.name} hat hier noch keine Inhalte – probier Critter Clash, Blob Brawl, Arrow Arena, Yuris Rache oder Siedler II`);return}
+  if(!GAMES[id]){toast(`(Prototyp) ${l.name} hat hier noch keine Inhalte – probier Critter Clash, Blob Brawl, Arrow Arena, VERA20k oder Return to the Roots`);return}
   /* warping loses nothing, so it does not ask: the old game is saved, the new one resumes where this group left it */
   const from=GAMES[S.game].name,had=!!S.games[id];autosave(S.game,`beim Warp zu ${l.name}`);
   S.game=id;S.tab="players";S.detail=null;S.menu=null;$("#selGame").value=id;S.open=false;render();

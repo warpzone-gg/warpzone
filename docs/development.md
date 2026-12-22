@@ -99,11 +99,11 @@ directly. Other C in the tree is unaffected (the server's bundled SQLite, the
 launcher's system libraries).
 
 A dependency's version requirement in a crate's `Cargo.toml` names the
-oldest version whose API the code actually uses, not just the major version
-(0.3.75): games copy warpzone-core into their `ext/warpzone` and resolve it
-against their own `Cargo.lock`, so `ureq = "3"` let a game with ureq 3.4
-fail on `timeout_per_read` (ureq 3.5). When code starts using a newer
-method, raise the requirement in the same commit.
+oldest version whose API the code actually uses, not just the major version:
+games copy warpzone-core into their `ext/warpzone` and resolve it against
+their own `Cargo.lock`, so a requirement that is too loose lets a game build
+against a version that lacks a method the code calls. When code starts using a
+newer method, raise the requirement in the same commit.
 
 ## Running locally
 

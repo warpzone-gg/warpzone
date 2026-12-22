@@ -3,12 +3,13 @@
 id = "__GAME_KEY__"
 name = "__GAME_NAME__"
 tagline = "A Warpzone preview"
+# plays = "Some Game Gold Edition"   # the game whose files it plays, if any
 status = "preview"
 accent = "#7c5cff"
 motif = "waves"
 tier = 0
 
-# Releases live on the LAN server, not on GitHub: the launcher trusts its hash.
+# Releases live on the Warpzone server (`wz publish`), not on GitHub.
 [install]
 hosted = true
 prerelease = true
@@ -20,9 +21,3 @@ exec = { linux = "*/__GAME_KEY__", android = "__ANDROID_PACKAGE__" }
 # Keep this honest as the game grows. A missing key means unknown.
 [features]
 translations = ["en", "de", "fr", "es", "zh-Hans", "ru"]
-
-# Required, and it must stay true: read PROVENANCE.md.
-[provenance]
-method = "observation"
-url = "https://github.com/warpzone-gg/__GAME_KEY__/blob/main/PROVENANCE.md"
-licence = "MIT OR Apache-2.0"

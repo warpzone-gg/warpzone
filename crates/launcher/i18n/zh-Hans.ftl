@@ -170,6 +170,7 @@ lc-data-get-tip = 通过家庭网络从你的另一台设备复制你的文件�
 lc-data-getting = 正在从 { $device } 获取文件……
 lc-data-got = { $what }：已从 { $device } 接收。
 lc-needs = 需要：{ $what }
+lc-plays = 适用于 { $what } 游戏文件的引擎
 lc-whats-new = 更新内容
 lc-badge-preview = 预览版
 lc-badge-new = 新内容

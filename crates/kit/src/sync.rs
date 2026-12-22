@@ -1,4 +1,4 @@
-//! The sync flow of design §2 (warpzone-game.md §6) as a state machine the
+//! The sync flow of design §2 (warpzone-game.md §5) as a state machine the
 //! game drives from its loading screen, its quit path and the end of a
 //! session. The network work runs on a background thread; the game calls
 //! [`SyncFlow::poll`] every frame and draws the [`Prompt`] it gets, in its

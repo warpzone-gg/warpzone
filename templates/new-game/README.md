@@ -1,8 +1,6 @@
 # __GAME_NAME__
 
-A Warpzone game, written by AI agents under human direction. Not affiliated with
-or endorsed by the publisher of any game it may play. How it was made:
-[PROVENANCE.md](PROVENANCE.md).
+A game on Warpzone, written by AI agents under human direction.
 
 ```sh
 scripts/fetch-tools.sh        # every toolchain, under tools/, once

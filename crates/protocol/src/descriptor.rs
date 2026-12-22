@@ -43,6 +43,11 @@ pub struct GameDescriptor {
     /// installing.
     #[serde(default)]
     pub requires: Option<String>,
+    /// The game whose files this engine plays, when the engine is not that
+    /// game itself (`The Settlers II Gold Edition`): shown under the name, so
+    /// a listing never reads as the original game. `name` stays the engine's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plays: Option<String>,
     /// Hidden from the website and launcher (still served by id).
     #[serde(default)]
     pub hidden: bool,
@@ -90,9 +95,8 @@ pub struct GameDescriptor {
     /// which lists the server features the game uses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub features: Option<crate::features::Features>,
-    /// How the engine was made. Optional here so a client can still read what an
-    /// older server sends, but [`GameDescriptor::validate`] refuses a descriptor
-    /// without it: `check-games` and the catalog loader both go through that.
+    /// How the engine was made: optional, checked by [`GameDescriptor::validate`]
+    /// when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance: Option<Provenance>,
     /// What players can earn (`docs/descriptors.md#achievements`).
@@ -106,7 +110,7 @@ pub struct GameDescriptor {
     pub tile: Option<String>,
 }
 
-/// `[provenance]`: how the engine was made (`docs/provenance.md`).
+/// `[provenance]`: how the engine was made (optional).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Provenance {
@@ -682,6 +686,9 @@ impl GameDescriptor {
         {
             return bad("tier0.relaunch_linger is at most 3600 seconds".into());
         }
+        if self.plays.as_deref().is_some_and(|p| p.trim().is_empty() || p.chars().count() > 120) {
+            return bad("plays names a game in 1 to 120 characters".into());
+        }
         for d in &self.data {
             if !valid_slug(&d.id) || d.files.is_empty() {
                 return bad(format!("data {}: needs an id and file patterns", d.id));
@@ -709,8 +716,7 @@ impl GameDescriptor {
     }
 
     fn validate_provenance(&self) -> Result<(), String> {
-        // Optional since 2026-11-02 (the owner: the private instance has no
-        // provenance rule); one that is given is still checked.
+        // Optional; one that is given is still checked.
         let Some(p) = self.provenance.as_ref() else { return Ok(()) };
         if !p.url.starts_with("https://") || !p.url.ends_with("/PROVENANCE.md") {
             return Err("provenance.url must be an https link to the repository's PROVENANCE.md".into());
@@ -1046,6 +1052,18 @@ mod tests {
         assert!(serde_json::to_value(&plain).unwrap()["install"].get("hosted").is_none(), "older clients refuse keys they do not know");
         let neither: GameDescriptor = toml::from_str(&src("prerelease = true")).unwrap();
         assert!(neither.validate().is_err());
+    }
+
+    #[test]
+    fn plays_is_optional_and_checked() {
+        let d = |src: &str| -> GameDescriptor { toml::from_str(&format!("id = \"demo\"\nname = \"G\"\ntagline = \"t\"\n{src}")).unwrap() };
+        let none = d("");
+        none.validate().unwrap();
+        assert!(serde_json::to_value(&none).unwrap().get("plays").is_none(), "older clients refuse keys they do not know");
+        let some = d("plays = \"Some Game Gold Edition\"");
+        some.validate().unwrap();
+        assert_eq!(some.plays.as_deref(), Some("Some Game Gold Edition"));
+        assert!(d("plays = \" \"").validate().is_err());
     }
 
     #[test]

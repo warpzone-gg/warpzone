@@ -172,6 +172,7 @@ lc-data-get-tip = Copia tus archivos desde tu otro dispositivo por tu red local.
 lc-data-getting = Recibiendo los archivos de { $device }…
 lc-data-got = { $what }: recibido de { $device }.
 lc-needs = Necesita: { $what }
+lc-plays = Motor para los archivos de juego de { $what }
 lc-whats-new = Novedades
 lc-badge-preview = vista previa
 lc-badge-new = nuevo para ti

@@ -30,8 +30,7 @@ port recorded in `<data>/launcher.port`) and exits, so invite links,
 launcher answered `WARPZONE OK`, which it sends after its window took the
 start (within 3 s); without that answer — a stale port now used by another
 program, a launcher whose window does not come up — the new start opens its
-own window, takes the port and reports the fault (2026-11-23: on the Steam
-Deck in Game Mode every start ended at once without a window).
+own window, takes the port and reports the fault.
 
 A start by Steam (`SteamGameId` set: a Steam shortcut, the Deck's Game Mode)
 never hands over: Steam shows only the window of the process it started and
@@ -65,7 +64,7 @@ on macOS; `WARPZONE_HOME` overrides it.
 
 ## macOS
 
-`warpzone-launcher-<version>-macos-universal.tar.gz` (0.1.11+) holds
+`warpzone-launcher-<version>-macos-universal.tar.gz` holds
 `Warpzone.app`, one universal binary for Apple Silicon and Intel, macOS 11
 or newer. It is ad-hoc signed, not notarised: move it to Applications and
 open it the first time with right-click → *Open* (macOS 15: *System
@@ -77,9 +76,8 @@ through `osascript` to the Notification Centre, `warpzone://` links are
 claimed in the bundle's Info.plist and arrive as an Apple Event
 (*Open warpzone:// links* re-registers the bundle with `lsregister` after
 it moved), and *Add to Steam* writes to Steam for Mac
-(`~/Library/Application Support/Steam`). Since 0.3.13 it is cross-built
-on Linux (by the release build script, stub frameworks from
-`tools/macos-stubs.py`); not notarised until there is an Apple Developer ID.
+(`~/Library/Application Support/Steam`). It is cross-built on Linux (stub
+frameworks from `tools/macos-stubs.py`).
 
 ## The launcher updating itself
 
@@ -106,7 +104,7 @@ builds refuse a hosted launcher release, wherever they are pointed.
 ## The private beta key
 
 On a server with [public games and a private beta](self-hosting.md#public-games-and-a-private-beta)
-(warpzone.gg since 2026-12-21) the library shows the public games; Settings →
+the library shows the public games; Settings →
 About → **Beta key** (desktop) or Settings → **Private beta** (Android) takes
 the key that shows the rest. It is checked with the server first (`"beta":
 true` in `/api/v1/info`) and kept only if it counts: on the desktop in
@@ -115,12 +113,11 @@ it too (`warpzone_core::beta`, header `X-Warpzone-Beta-Key`, only to the
 default server, `WARPZONE_SERVER` and the launcher's own server setting;
 `WARPZONE_BETA_KEY` overrides it); on Android in the launcher's preferences,
 sent only to its own server. **Forget** takes it away again. Launchers built
-with the access path in their default server (every one installed before
-0.3.77) need no key and update from the `@launcher-beta` channel, so they keep
-that path.
+with an access path in their default server need no key and update from the
+`@launcher-beta` channel, so they keep that path.
 
-A game that got a new id on the server (`GET /api/v1/renames`, e.g. the Wusel
-Engine, 2026-12-21) takes its local saves along: the desktop launcher moves
+A game that got a new id on the server (`GET /api/v1/renames`) takes its
+local saves along: the desktop launcher moves
 `saves/<player>/<old>` and `replays/<old>` to the new id at its next catalog
 refresh, unless the new one exists already. The server moves the account's
 synced data, achievements, scores and replays itself.
@@ -137,9 +134,8 @@ Descriptors with a `minisign_key` also need a valid signature. The release
 is downloaded into `<game>/.download/`, hashed, then unpacked into a staging
 directory; nothing replaces the installed version unless the hash matches.
 
-**A download that breaks off continues** (0.3.74, 2026-12-17: the request
-was to resume interrupted downloads instead of starting over, desktop and
-Android): the bytes go to `<file>.part`; a connection that breaks or stays
+**A download that breaks off continues** (desktop and Android): the bytes go
+to `<file>.part`; a connection that breaks or stays
 silent for 30 s is picked up again where it stopped with an HTTP range
 request (hosted releases are served with ranges; a server that answers with
 the whole file starts it over), up to five attempts in a row without
@@ -148,26 +144,20 @@ stays and the next try continues it — if it is the same URL with the same
 expected hash (`<file>.part.src`); a download without a known hash continues
 only within one try. The hash is checked over the whole file at the end. The
 same holds for the launcher's own updates (`.warpzone-update/`,
-`Warpzone.AppImage.new`). Before 0.3.74 the HTTP client's 60-second limit
-(ureq's `timeout_global`, which counts the response body too) also applied
-to downloads, so one that took longer than a minute broke off; downloads now
-have no total limit, only the 30 s of silence.
+`Warpzone.AppImage.new`). Downloads have no total time limit, only the 30 s
+of silence.
 The previous version stays for rollback; older ones are removed, except builds
 fetched for a [replay](#replays), which stay next to it.
 
 With *Update games automatically* on, updates install in the background
 (when the launcher runs) and before every start.
 
-**In the order the library shows the games** (0.3.64, 2026-11-29: the
-request: "dass die Spiele in der Reihenfolge geupdatet werden, wie sie
-angezeigt werden. Also zuletzt gespielte Spiele sollten zuerst upgedatet
-werden"): `App::library_order` is the library's own order — the games played
+**In the order the library shows the games**: `App::library_order` is the library's own order — the games played
 last with these players, then the others that fit the round, then those that
 do not, then games the library hides — and the background updates are queued
 in it. A game that was running when its update came is updated when it ends.
 
-**At most three downloads at once** (0.3.48, 2026-11-19: the request: "make
-the launcher download at most three updates concurrently"): installs,
+**At most three downloads at once**: installs,
 updates and the builds fetched for a replay share three slots
 (`jobs::MAX_DOWNLOADS`, a semaphore around the download). A download takes
 its place in the queue (`jobs::Turn`) when it is asked for, on the UI
@@ -177,8 +167,7 @@ replay's build) goes before every background update still waiting. A game
 waiting for a slot says *Waiting for another download…* on its tile and
 page; the others carry on.
 
-**Play now** (0.3.64, 2026-11-29: the request: "eine Möglichkeit …, ein
-Spiel sofort zu starten, egal ob es updated oder nicht"): an installed game
+**Play now**: an installed game
 whose update is waiting, queued or downloading has *Play now* on its page
 (the big button while it updates, beside *Update* otherwise) and in the
 tile's right-click menu. It starts the installed version at once
@@ -215,11 +204,10 @@ seconds when another program changes the file. The launcher writes them to
 ```
 
 (`warp_by_default` only when *Start games in warp mode* is on, see [Warp](#warp).)
-They are each player's own (2026-11-07): every player keeps theirs in
+They are each player's own: every player keeps theirs in
 `<data>/saves/<save id>/settings.json`, and `<data>/settings.json` is always
 the current player's copy — a player switch writes the new player's there
-(a new player starts from the defaults; the first player ever adopted what
-the file had), and a change another program makes to it goes into the
+(a new player starts from the defaults), and a change another program makes to it goes into the
 current player's copy.
 Games read the file when they start (Rust games with
 `warpzone_kit::settings`), so a change applies from the next start. Volumes
@@ -248,11 +236,11 @@ files are missing. The game gets `--warpzone-warp --warpzone-handoff
 hand-off file is passed on untouched. Then the launcher exits, or stays in
 the background when background mode is on; a running launcher takes the
 `--warp` over without showing up. A game without warp mode is simply
-started. Before it starts an installed game it waits (up to 15 s, 0.3.27)
-for its game-files search, so the game gets `WARPZONE_DATA_*` and its
-import arguments like a start with *Play*.
+started. Before it starts an installed game it waits (up to 15 s) for its
+game-files search, so the game gets `WARPZONE_DATA_*` and its import
+arguments like a start with *Play*.
 
-**Start games in warp mode** (*Settings → For all games*, 0.3.11+) makes
+**Start games in warp mode** (*Settings → For all games*) makes
 warp the default: `"warp_by_default": true` in `settings.json`. The big
 button of a game with warp mode is then ⚡ *Warp*, the second one *Start
 with menus* (X on a controller, also in the tile's right-click menu); `--play`
@@ -265,7 +253,7 @@ did not mean as a warp (`1` forces one). Android: the same switch in the
 app's Settings, for starts from the launcher (an Android game cannot read
 another app's settings).
 
-**Vanilla** (0.3.48, 2026-11-19): a game whose descriptor says
+**Vanilla**: a game whose descriptor says
 `[features] vanilla = true` gets a *Vanilla* button beside Play (game page,
 the tile's right-click menu; the Android launcher's game page too). It
 starts the game with `--warpzone-vanilla` and `WARPZONE_VANILLA=1`: the
@@ -280,81 +268,64 @@ leading an online party does not make the game host. The Steam tool
 *Show details* (the default), *Play* (an update first when one is waiting
 and automatic updates are on) or *⚡ Warp* (Play for a game without warp
 mode). *Play* on a tile always starts with the menus, also while *Start
-games in warp mode* is on (2026-11-30: tile set to Play, and Generals still
-warped); that switch changes the game page's buttons, *⚡ Warp* the tile.
+games in warp mode* is on; that switch changes the game page's buttons, *⚡ Warp* the tile.
 A game that is not installed or needs its files opens its page. The
 page is always one step away: Y, the right-click menu, or the "i" that
 appears on the tile under the mouse; on Android a long press (Y).
 
 ## Players
 
-**Switching players** (2026-11-06): with more than one account on the
-computer, the name at the top right is a menu of them (a drawn person icon,
-the name and a drawn arrow; on a controller
-View opens [*Who plays?*](#local-party) instead, 2026-11-12; on Android, tap the name; Android
-games get all the launcher's players with their names, `warpzone.players`,
-so their player lists match the launcher's — see
-[integration](integration.md#android)). The player
-chosen is the computer's current player: games started from the launcher
-play and save as them (`--warpzone-players <id>`, since 0.3.26 also for
-the first player, so a game never keeps another seat-1 player it
-remembered), each player has their
-own save data in every game, and the launcher's own settings (hidden games,
-tile art, what a tile does, interface size, crash reports, seen changelogs)
-are theirs too, and so is every other setting (2026-11-07: none is
-exempt) — server, data folders, background mode, automatic updates and the
-settings for all games. One exception (2026-11-08): the library's
-filter *Installed* / *All games* stays the computer's (flat
+**Switching players**: with more than one account on the computer, the name
+at the top right is a menu of them (a drawn person icon, the name and a drawn
+arrow; on a controller View opens [*Who plays?*](#local-party) instead; on
+Android, tap the name; Android games get all the launcher's players with
+their names, `warpzone.players`, so their player lists match the launcher's —
+see [integration](integration.md#android)). The player chosen is the
+computer's current player: games started from the launcher play and save as
+them (`--warpzone-players <id>`, also for the first player, so a game never
+keeps another seat-1 player it remembered), each player has their own save
+data in every game, and the launcher's own settings (hidden games, tile art,
+what a tile does, interface size, crash reports, seen changelogs) are theirs
+too, and so is every other setting — server, data folders, background mode,
+automatic updates and the settings for all games. One exception: the
+library's filter *Installed* / *All games* stays the computer's (flat
 `show_all_games`, `settings::COMPUTER_KEYS`), so switching the player with
-View does not flip it; only X or the filter itself does. A player switched to for the first time starts from
-the defaults; settings a player had before 0.3.25 kept per computer (server,
-data folders, background mode, automatic updates) start as the computer's
-values. The *Friends*, *Achievements* and *Replays*
-tabs show the current player; choosing another account there switches too.
+View does not flip it; only X or the filter itself does. A player switched to
+for the first time starts from the defaults. The *Friends*, *Achievements*
+and *Replays* tabs show the current player; choosing another account there
+switches too.
 
-The *Players* tab lists every account on this
-computer — name, linked or waiting to register, when it last played — and
-does for each what used to be the identity settings: *Show link code* (for
-another device), *Show recovery code*, *Remove from this computer…* (it says
-first what that would lose: the only device of the account, a recovery code
-never shown here, changes not uploaded yet; the computer's first account
-stays) and *Delete account…*. A confirmed delete, *Remove this device
-only* or removal takes the card off the list at once; the list read right
-after the change replaces it, and a load started before the change is
-dropped (2026-11-08). Deleting the computer's first account leaves it on the
-list without a name, ready for a new one. *New account* works offline: the name is
-registered as soon as a server answers. *An account from another device*
-takes a link code made there. It is the same list every game shows in its
-setup screen ([players](players.md#several-players-on-one-machine)).
+The *Players* tab lists every account on this computer — name, linked or
+waiting to register, when it last played — and does for each: *Show link
+code* (for another device), *Show recovery code*, *Remove from this
+computer…* (it says first what that would lose: the only device of the
+account, a recovery code never shown here, changes not uploaded yet; the
+computer's first account stays) and *Delete account…*. A confirmed delete,
+*Remove this device only* or removal takes the card off the list at once;
+the list read right after the change replaces it, and a load started before
+the change is dropped. Deleting the computer's first account leaves it on
+the list without a name, ready for a new one. *New account* works offline:
+the name is registered as soon as a server answers. *An account from another
+device* takes a link code made there. It is the same list every game shows
+in its setup screen ([players](players.md#several-players-on-one-machine)).
 
-**Names** (2026-11-12): every account without a registered name — none
-yet, one taken on the server, or one still waiting to register — has a name
-field, and why a name does not do (too short, characters, reserved, already
-an account on this computer) shows under it while typing, the same check
-for *New account* and the party's new players (`party::name_problem`).
-Before, only a taken name or none got the field, and its button simply
-stayed grey: on the Deck an account named like one linked later (`Robin`
-pending and taken, then the real `robin` linked) looked stuck
-(2026-11-11). *Remove from this computer…* puts the controller on the
-question's *Remove* button.
+**Names**: every account without a registered name — none yet, one taken on
+the server, or one still waiting to register — has a name field, and why a
+name does not do (too short, characters, reserved, already an account on
+this computer) shows under it while typing, the same check for *New account*
+and the party's new players (`party::name_problem`). *Remove from this
+computer…* puts the controller on the question's *Remove* button.
 
 The computer's first account has *Remove from this computer…* too while its
-name is not registered — taken on the server or still waiting (0.3.48,
-2026-11-19: the request: "I still can't remove my account with "name
-taken" name.. Says to chose a name first"). It cannot leave the computer
-(its key is the device's), so removing drops the name: it stays as a player
-without a name, ready for another one, as after a delete. Before, the first
-account with a taken name had neither *Remove* (first account) nor
-*Delete* (not registered), only the field asking for a name.
+name is not registered — taken on the server or still waiting. It cannot
+leave the computer (its key is the device's), so removing drops the name: it
+stays as a player without a name, ready for another one, as after a delete.
 
 ## Local party
 
-*Who plays?* (2026-11-12; since 0.3.48, 2026-11-19, the same dialog as in
-the games: the request: "implement "who's playing" changes from warp ui in
-the launcher as well: one controller for all, switch to list etc"; before,
-one panel per controller after the 2026-11-17 prototype) is **one big drawn
-controller for everybody** ([warp menu §4](warp-menu.md), "Who plays? as
-one big controller"). `party.rs` drives the kit's model
+*Who plays?* is the same dialog as in the games: **one big drawn controller
+for everybody** ([warp menu §4](warp-menu.md), "Who plays? as one big
+controller"). `party.rs` drives the kit's model
 `warp_ui::who_plays::WhoPlays` (the rules, the list's layout `fit_list`, the
 button places `position`, the keyboard `keyboard_rows`) and only draws it
 in egui and acts on its events.
@@ -362,30 +333,23 @@ in egui and acts on its events.
 * **Every account has a fixed button**, the same on every controller, in the
   order the accounts came: A, B, X, Y, D-pad ▲ ▶ ▼ ◀, left stick ▲ ▶ ▼ ◀,
   right stick ▲ ▶ ▼ ◀, LB, RB, LT, RT, L3, R3 — 22 buttons (`ButtonMap`,
-  `<home>/launcher-party.json`, kept from before). Each name sits next to
-  its button on a leader line; account 23 and later are in the list only.
+  `<home>/launcher-party.json`). Each name sits next to its button on a
+  leader line; account 23 and later are in the list only.
 * **Choosing**: every controller presses its name's button, all at the same
   time. The strip on top shows each controller's state ("✓ Kim", "Kim ·
   before", "choosing …", "not playing", "typing a name …"); a name carries
   the marks of the controllers that chose it (solid) or held it before
   (dashed), the button a ring in their colour. Taking an account another
   controller has moves it there, and that controller chooses again.
-* **Nobody is pre-selected** (0.3.57, 2026-11-22, the request: "Da sollen
-  keine Spieler vorbelegt sein. Jeder muss seinen Knopf drücken."): the
-  start's question shows every controller as *choosing …*, not the
-  assignment of last time; only a controller that already sits (View
-  reopening it, a new controller joining) shows its seat as *before*. Before,
-  the first controller taking the account remembered on the second counted
-  as the second one's answer and the dialog closed at once.
+* **Nobody is pre-selected**: the start's question shows every controller as
+  *choosing …*, not the assignment of last time; only a controller that
+  already sits (View reopening it, a new controller joining) shows its seat
+  as *before*. Every controller has to press its own button.
 * **Start (Go) goes at once** with the choices as they are; a controller
   without a choice does not play. **It closes by itself as soon as every
   asked controller has chosen** and nobody types or waits for a new account
-  (0.3.55, 2026-11-20, the request: "sobald alle Controller einen Spieler
-  ausgewählt haben, direkt das Overlay schließen … Keine paar Sekunden
-  warten"; it was 3 s, games keep those 3 s): after a mistake, View brings it
-  back. When it closes, the controller's focus is on the library's first game
-  shown (0.3.55, 2026-11-20: nothing was focused, so A did nothing until the
-  D-pad moved).
+  (games wait 3 s first); after a mistake, View brings it back. When it
+  closes, the controller's focus is on the library's first game shown.
 * **View (List) switches everybody to the full-screen list** and back: every
   account, then *New account*, *Play as a guest*, *Enter link code*, *Not
   playing* and *Remap buttons* (the launcher has no remap: it says that is
@@ -402,82 +366,68 @@ in egui and acts on its events.
   pressed; a click on its chip in the strip or Tab picks another): click a
   button, a name, a list entry or a key; arrows, Enter, Esc and typing work.
 
-While it is open, the controller hint bar at the bottom is not drawn
-(2026-11-20, the request: "bottom button bar shouldn't be on top of \"who
-plays\" - the labels are wrong there anyway"): the picker shows each
-controller's own buttons.
+While it is open, the controller hint bar at the bottom is not drawn: the
+picker shows each controller's own buttons.
 
-**When it asks** (2026-11-17, "Spielstart und Weitergabe"): at the
-launcher's start with **two or more controllers** connected, all of them —
-once this computer's accounts are loaded too (2026-11-20: asked before them,
-the picker listed no accounts and dropped the remembered seats; a picker that
-is open when the accounts arrive takes them in) —
-what the device remembers is only shown as "last", and must be confirmed;
-with none or one, nothing is asked. A controller plugged in later is asked
-**alone** (all of them when it makes two). View on any controller, or the
-player count at the top, asks every connected controller (without
-controllers: the keyboard). A controller pulled out keeps its seat; when it
-comes back it is the same player, without a question.
+**When it asks**: at the launcher's start with **two or more controllers**
+connected, all of them — once this computer's accounts are loaded (a picker
+that is open when the accounts arrive takes them in); what the device
+remembers is only shown as "last", and must be confirmed; with none or one,
+nothing is asked. A controller plugged in later is asked **alone** (all of
+them when it makes two). View on any controller, or the player count at the
+top, asks every connected controller (without controllers: the keyboard). A
+controller pulled out keeps its seat; when it comes back it is the same
+player, without a question.
 
 Seat 1's account becomes the computer's current player — unless these
 players (two or more accounts, in any seats) played together before: then
-the one who was the current player last time with exactly them is it again
-(0.3.55, 2026-11-20, the request: "merk dir für diese Kombination Spieler,
-welcher letztes Mal der Hauptspieler war und nimm den wieder"). Choosing
-another current player while they are seated (the name at the top) is
-remembered too; kept per sorted set of account ids as `mains` in
-`<home>/launcher-party.json`. Every game the
-launcher starts gets the party in one fixed order (0.3.56, 2026-11-22, the
-request: "am besten … wenn der Hauptaccount immer der erste ist, der
-übergeben wird und die anderen immer in alphabetischer Reihenfolge"): **the
-main player first** — the computer's current player, the name at the top,
-so switching it there changes who comes first — then the other accounts by
-name (case-insensitive, then id), guests last; who pressed first no longer
-matters, the same players always arrive the same way. A current player who
-is not seated (switched at the top to someone outside the party) changes
-nothing but leaves the order by name. The game loads and saves as the first
-(docs/integration.md "The launcher's party"). It gets the accounts as
-`--warpzone-players a,b,c` (guests left out), every seat with its
-controller as `WARPZONE_PARTY` (a JSON list of `{"account", "device",
-"seat"}` numbered in that order, `""`: a guest), and **every answered input** — those that do not
-play too — as `WARPZONE_INPUTS` (a JSON list of kit `HandoffInput`s,
-[kit](kit.md#the-hand-over-of-answered-inputs-2026-11-17)). **⚡ Warp**
-writes all of it as a [hand-off](kit.md) (`<home>/warp/handoff-*.json`,
-`from = "warpzone"`, `inputs`). That is the hand-over: as long as the same
-controllers stay connected no later game needs to ask (games do not act on
-`inputs` yet, 2026-11-17).
+the one who was the current player last time with exactly them is it again.
+Choosing another current player while they are seated (the name at the top)
+is remembered too; kept per sorted set of account ids as `mains` in
+`<home>/launcher-party.json`. Every game the launcher starts gets the party
+in one fixed order: **the main player first** — the computer's current
+player, the name at the top, so switching it there changes who comes first —
+then the other accounts by name (case-insensitive, then id), guests last;
+who pressed first does not matter, the same players always arrive the same
+way. A current player who is not seated (switched at the top to someone
+outside the party) changes nothing but leaves the order by name. The game
+loads and saves as the first (docs/integration.md "The launcher's party").
+It gets the accounts as `--warpzone-players a,b,c` (guests left out), every
+seat with its controller as `WARPZONE_PARTY` (a JSON list of `{"account",
+"device", "seat"}` numbered in that order, `""`: a guest), and **every
+answered input** — those that do not play too — as `WARPZONE_INPUTS` (a JSON
+list of kit `HandoffInput`s,
+[kit](kit.md#the-hand-over-of-answered-inputs)). **⚡ Warp** writes all of it
+as a [hand-off](kit.md) (`<home>/warp/handoff-*.json`, `from = "warpzone"`,
+`inputs`). That is the hand-over: as long as the same controllers stay
+connected no later game needs to ask (games do not act on `inputs` yet).
 
-The party is the device's controller memory (2026-11-17): closing *Who
-plays?* writes it to `<home>/controllers.json`, the same assignment the
-games' warp menus edit — each seat's input to its account or a guest; an
-input that does not play, or left the party, asks again in a game
-(`Party::remember`). gilrs reads no serial number, so the launcher keeps a
-controller under its model's key `pad:<guid>`, which games with a
-serial-bearing key `pad:<guid>/<serial>` share — the newer assignment of the
-two counts for both ([warp menu §4](warp-menu.md)); a second identical
-controller is `pad:<guid>/#<n>` and is not shared. The Android launcher has
-no party: on Android every game keeps its own file.
+The party is the device's controller memory: closing *Who plays?* writes it
+to `<home>/controllers.json`, the same assignment the games' warp menus edit
+— each seat's input to its account or a guest; an input that does not play,
+or left the party, asks again in a game (`Party::remember`). gilrs reads no
+serial number, so the launcher keeps a controller under its model's key
+`pad:<guid>`, which games with a serial-bearing key `pad:<guid>/<serial>`
+share — the newer assignment of the two counts for both ([warp menu
+§4](warp-menu.md)); a second identical controller is `pad:<guid>/#<n>` and is
+not shared. The Android launcher has no party: on Android every game keeps
+its own file.
 
-The launcher's controller ids are the games' (0.3.67, 2026-12-05, the
-request: "teilweise hat nicht der ausgewählte Controller dann in den Spielen
-funktioniert"): GUIDs are canonical (`canonical_guid`, no SDL name CRC —
-gilrs never had one, SDL 2.0.16+ has), controllers Steam hides from games
-(`SDL_GAMECONTROLLER_IGNORE_DEVICES` / `_EXCEPT`: the physical pads behind
-its virtual gamepads) are left out of the launcher too, and `#<n>` counts
-in event-node order, as SDL numbers Steam's virtual gamepads (`pad.rs`).
+The launcher's controller ids are the games': GUIDs are canonical
+(`canonical_guid`, no SDL name CRC — gilrs never had one, SDL 2.0.16+ has),
+controllers Steam hides from games (`SDL_GAMECONTROLLER_IGNORE_DEVICES` /
+`_EXCEPT`: the physical pads behind its virtual gamepads) are left out of the
+launcher too, and `#<n>` counts in event-node order, as SDL numbers Steam's
+virtual gamepads (`pad.rs`).
 
-**Game Mode** (gamescope, 2026-12-05): the window is fullscreen and the
-interface scales the 1280×800 layout to whatever resolution Steam gives the
-launcher. A plain 1280×800 window was scaled by gamescope keeping its
-aspect, so at 1920×1080 it filled only a 16:10 area with black bars.
-The screen size is read in the zoom the input was measured with (the
-previous frame's), not the one just set: mixing them made the size jump
-back and forth several times a second at 1920×1080 (fixed in 0.3.72).
+**Game Mode** (gamescope): the window is fullscreen and the interface scales
+the 1280×800 layout to whatever resolution Steam gives the launcher, so it
+fills the screen at any aspect ratio.
 
 ### Online party
 
 Friends on other devices can join the party before a game starts
-(2026-11-17, `online.rs`, server [API](api.md#online-parties)): *Friends* →
+(`online.rs`, server [API](api.md#online-parties)): *Friends* →
 **＋ Party** next to an online friend asks them; they get a toast (with the
 window hidden, a notification), the top bar shows the invitation, and the
 *Friends* tab's *Online party* card has **Join** / **No, thanks**. The card
@@ -504,7 +454,7 @@ games) are not followed — the games carry their players over themselves.
 
 With more than one player — seats here plus the players of the online
 party's other devices — the library behaves like the warp menu's switch list
-(2026-11-17, [warp menu §8](warp-menu.md#8-tab-switch-game-warp)):
+([warp menu §8](warp-menu.md#8-tab-switch-game-warp)):
 
 * first **"Played last with exactly you"**: the games this exact set of
   players last started from this launcher, newest first
@@ -609,7 +559,7 @@ order is the common setting, the system, English; Traditional Chinese has no cat
 yet, so `zh-Hant` shows English, and its text from elsewhere falls back to the font
 below. Error messages from the server stay English.
 
-The Android launcher (2026-12-06) has the same six languages in
+The Android launcher has the same six languages in
 [`android/assets/i18n`](../android/assets/i18n): one JSON object per language,
 from the English text in the Java code (`Tr.t("Library")`, `Tr.f("Install {0}
 first", name)`, plurals with `Tr.n`; Russian gives the plural's other form as [few,
@@ -625,8 +575,7 @@ characters, kana). All are embedded; [`assets/fonts`](../assets/fonts) has the
 licences, and every launcher archive carries them. There are no emoji or
 symbol fonts (egui 0.37 ships none): icons are drawn with the painter, never
 typed as characters, and a test fails on any non-ASCII character outside a
-comment in the launcher's code that no font has (2026-11-20: the player
-switch's "👤 name ⏷" showed as boxes on a Steam Deck).
+comment in the launcher's code that no font has.
 
 ## Sync while the launcher runs
 
@@ -683,7 +632,7 @@ of the same account:
 1. The launcher prepares it — a file as it is, a folder as an uncompressed zip
    in `<home>/cache/transfer/` (deleted afterwards) — and hashes it. Of a
    folder only the files the game needs go in: the requirement's `copy`
-   list ([descriptors](descriptors.md#which-files-are-copied), 0.3.28),
+   list ([descriptors](descriptors.md#which-files-are-copied)),
    never the store clutter (`_CommonRedist`, `__Installer`, uninstallers,
    logs…), always what identifies the data. A folder with none of them is
    refused before anything is offered.
@@ -703,19 +652,17 @@ of the same account:
    the launcher hands them over as usual. Android: Download/Warpzone/<game>/
    (MediaStore; before Android 10 the app's own external files), where the
    game's own picker finds them; the page says where they are. With
-   `[[data]] android_zip = true` (0.3.6) a folder is not unpacked but saved as
+   `[[data]] android_zip = true` a folder is not unpacked but saved as
    the one zip it came in, `<folder>.zip` (`application/zip`, entries under
    `<folder>/`), for games without a picker that import a zip the player
    taps in Files or shares to them.
 
-**When a game copies more files later** (0.3.74, 2026-12-13: a game's
-`[[data]] copy` list grew — a game's sound needs a file it did not copy
-before — and phones that had received the files stayed silent): the Android
-launcher notes what arrived (`files/received/<game>/<data>.txt`, the paths in
+**When a game copies more files later** (its `[[data]] copy` list grew):
+the Android launcher notes what arrived (`files/received/<game>/<data>.txt`, the paths in
 the zip or folder) and the requirement's `copy` list at that time
 (`receivedcopy.<game>/<data>`). When the game page shows received files whose
 `copy` list has changed since, it looks for `copy` lines nothing received
-matches; for files received before 0.3.74 it reads the app's own files in
+matches; for files received without that note it reads the app's own files in
 Download/Warpzone/<game>/ and the zip there. If some are missing, the card
 says which, and the phone asks the account's other devices for them
 (`PUT /transfers/wants/{game}/{data}`, [api](api.md#game-files-between-devices),
@@ -733,10 +680,10 @@ default route, plus `WARPZONE_TRANSFER_ADDRS` if set). Windows may ask once
 whether Warpzone may accept connections. `wz send-data` / `wz get-data` do
 the same from a terminal.
 
-**From Android** (0.3.17): the Android launcher has no search of its own, so
+**From Android**: the Android launcher has no search of its own, so
 its game page offers *Send to my other devices* on every requirement (when
 the phone belongs to an account). It does not ask what to send when it
-knows (0.3.34, the request: "It should know what to copy"), in this order:
+knows, in this order:
 (1) the launcher's own files in Download/Warpzone/<game>/ (what an earlier
 transfer saved; MediaStore lists only this app's files) — the folder there
 that holds what `files`/`known` name (the shallowest one, `TransferSend.rootOf`),
@@ -755,8 +702,8 @@ lines), at Download/Warpzone/<game>; otherwise *A file* or *A folder*
 (`ACTION_OPEN_DOCUMENT` / `ACTION_OPEN_DOCUMENT_TREE`).
 A file is hashed and served from where it is, a folder is packed into one
 zip in the app's cache (entries under `<folder>/`, no compression; deleted
-when the offer ends) — with the same choice of files as the desktop (0.3.28:
-`[[data]] copy`, `TransferSend.copies`). Same wire and offer as the desktop
+when the offer ends) — with the same choice of files as the desktop
+(`[[data]] copy`, `TransferSend.copies`). Same wire and offer as the desktop
 (android/…/TransferSend.java); the advertised addresses are the phone's
 Wi-Fi/Ethernet/hotspot IPv4 addresses (no Wi-Fi: it says so and offers
 nothing). The screen stays on while it offers, since a sleeping phone drops
@@ -771,7 +718,7 @@ Windows) starts `warpzone --background`; closing the window hides it; it
 checks for updates every 30 minutes and posts desktop notifications
 (`notify-send` on Linux). Turning the setting off removes the autostart entry.
 
-Hidden really is hidden (0.3.55, 2026-11-20): eframe shows the window once
+Hidden really is hidden: eframe shows the window once
 it painted its first frame whatever the start asked for, so a hidden
 launcher (`--background`, `--warp`, a [Steam start](#the-compatibility-tools-warpzone-and-warpzone-vanilla))
 hides it again in its first frames and whenever it reports itself shown.
@@ -786,30 +733,25 @@ the artwork into `config/grid/` — portrait capsule `<id>p.png`, wide
 descriptor's images or generated ones. An existing shortcut with the same name
 is updated, not duplicated. Steam overwrites the file when it exits, so the
 launcher asks Steam to shut down first — except when the launcher itself was
-started by Steam (`SteamGameId`: a Steam shortcut, the Deck's Game Mode;
-2026-11-23): closing Steam would end the launcher too, so it writes the
+started by Steam (`SteamGameId`: a Steam shortcut, the Deck's Game Mode):
+closing Steam would end the launcher too, so it writes the
 shortcut with Steam running and the toast says to restart Steam (Steam button
-→ Power → Restart Steam) to see it. Not yet checked on a Deck whether Steam
-keeps a shortcut written while it runs across that restart; if it does not,
-adding from Desktop Mode (Steam closed first) still works.
+→ Power → Restart Steam) to see it. Whether Steam on a Deck keeps a shortcut
+written while it runs across that restart is not confirmed yet; adding from
+Desktop Mode (Steam closed first) always works.
 
 ### The compatibility tools "Warpzone" and "Warpzone (vanilla)"
 
 `compat.rs`. Settings → *Install Steam compatibility tool* (Linux) and
-`--install-steam-compat` write two tools into every Steam installation
-(0.3.48, 2026-11-19: the request: "the steam compat thing should install
-two entries. The current one and a Warpzone (vanilla) entry that uses the
-warpzone provided engine but makes the game look like vanilla"):
+`--install-steam-compat` write two tools into every Steam installation:
 `compatibilitytools.d/Warpzone/` ("Warpzone") and
 `compatibilitytools.d/Warpzone-Vanilla/` ("Warpzone (vanilla)"). The
 vanilla tool's script puts `--warpzone-vanilla` after Steam's verb; the
 launcher passes it on to the game like every `--warpzone-…` option and
-starts it as the [*Vanilla* button](#starting-a-game) does. A launcher that
-finds an installed "Warpzone" without its vanilla sibling (installed before
-0.3.48) adds it at its next start (`compat::refresh`). That start also keeps
-both tools in step with the launcher (0.3.55, 2026-11-20, the request: "wenn
-der Launcher upgedatet wird, soll automatisch auch das Compatibility Tool
-upgedatet werden, wenn es installiert wurde"): every start — the first after
+starts it as the [*Vanilla* button](#warp) does. A launcher that
+finds an installed "Warpzone" without its vanilla sibling adds it at its
+next start (`compat::refresh`). That start also keeps both tools in step
+with the launcher: every start — the first after
 a self-update, a background restart into it, or a Steam start — rewrites any
 `.vdf` or script that differs from this version's, and links `warpzone` to
 this launcher when it is a hand copy or a link to nothing. A working link is
@@ -825,10 +767,7 @@ those of the vanilla tool) and a copy of the launcher binary goes in as
 When Steam starts a game with it, the script runs `warpzone --steam-compat
 <verb> <original command line>` in the game's folder. `run` and
 `waitforexitandrun` start a game, `getcompatpath`/`getnativepath` echo the
-path, other verbs do nothing. **Only the game is seen** (0.3.55,
-2026-11-20, the request: "Wenn ein Spiel über das Compatibility-Tool in Steam
-gestartet wird, wird zusätzlich noch ein Warpzone-Fenster gestartet. Das soll
-nicht sichtbar sein"): a Steam start runs the launcher hidden, and its window
+path, other verbs do nothing. **Only the game is seen**: a Steam start runs the launcher hidden, and its window
 comes up only when the player is needed — a download (install or update) to
 wait for, a start that failed, a Steam folder Warpzone has no game for, or
 no game running 20 s after the start (game files missing, offline and not
@@ -836,9 +775,7 @@ installed yet, a slow catalog). The start's "Who plays?" is not asked then. Stea
 housekeeping — the install-script runner `legacycompat/iscriptevaluator.exe`,
 the Steamworks Common Redistributables (app 228980, `Steamworks Shared`,
 `_CommonRedist`), also right when Steam starts; `compat::is_steam_helper`
-ends those at once with no window (0.3.33, 2026-11-08: the request:
-"warpzone steam compat tool seems to start the warpzone launcher when
-launching steam? i don't want that."). A start that matches no Warpzone
+ends those at once with no window. A start that matches no Warpzone
 game and is not under `steamapps/common/` exits quietly too. The launcher does not hand over to a running
 one: it opens its own window, waits for the catalog (fresh or failed, then
 the cached one), and resolves the game — `--warpzone-game=<id>` in the
@@ -853,7 +790,7 @@ failed (non-zero within 30 s) stays on screen to say why, and an unknown
 game shows *Warpzone has no version of the Steam game in …*. Offline, a game
 that is not installed yet cannot start (the catalog's release is needed).
 
-**Windows (0.3.32, 2026-11-08).** Steam on Windows has no compatibility
+**Windows.** Steam on Windows has no compatibility
 tools, so the same start goes through a game's *Launch Options*:
 `"<launcher>" --steam-compat run %command%` (`compat::launch_option`; Steam
 puts the original's executable for `%command%`). Settings → *Set up Steam
@@ -872,8 +809,8 @@ option* puts the line on the clipboard for a game by hand (add
 The Steam folder is found case-insensitively in a `\`-separated path
 (`SteamApps\common\<folder>`); the Steam root also comes from
 `HKCU\Software\Valve\Steam\SteamPath`. The launcher's path stays the same
-across self-updates (the old exe is renamed), so the line keeps working. Not
-tried on a real Windows Steam yet. Windows
+across self-updates (the old exe is renamed), so the line keeps working. It
+is not yet tested against a real Windows Steam. Windows
 has one launch-options line per game, so no second entry: vanilla there is
 `--warpzone-vanilla` added before `%command%` by hand.
 
@@ -891,13 +828,11 @@ it — only icons for what it offers: players on one screen, online players,
 mods, ranked ladder (dim while still coming), plus *Update*, *Playing*,
 *Not installed* or *Files needed* in the corner and a progress bar while
 installing. Red icons on dark chips at the right of the bottom edge mark
-what the game does **not** support of the [Warpzone baseline](warpzone-game.md)
+what the game does **not** support of the [recommended features](warpzone-game.md)
 (its descriptor's `[features]` marked `false`; a row above the other icons
 when they need the room, `+N` when even that is full). Only the game page
-names them (0.3.57, 2026-11-22, the request: "Beim fokussierten Spiel nicht
-den Overlay Text mit nicht unterstützten Features anzeigen. Wer Details wissen
-möchte, muss in die Detailansicht"): the caption on the tile under the
-controller's focus and the mouse tooltip give only the name. The page lists every baseline feature (supported, partly, not, does not
+names them: the caption on the tile under the
+controller's focus and the mouse tooltip give only the name. The page lists every recommended feature (supported, partly, not, does not
 apply, not stated) with the reasons the descriptor gives. A game without
 `[features]` has no such icons: unknown is not unsupported. The art is the
 server's own tile for the game when it has one (`tile` in the API's catalog,
@@ -921,12 +856,10 @@ the documented v2 API.
 Once games are installed, the library shows only those; *All games* (or X
 on a controller, or the "+ N more to install" tile) shows the others.
 Switching between *Installed* and *All games* scrolls the library back to
-the top (0.3.48, 2026-11-19: scrolled to the bottom of all games, the much
-shorter installed list stayed out of view). Moving up with the D-pad to the
+the top. Moving up with the D-pad to the
 first row of a section (*Played last*, *Others*, …) scrolls its heading
-into view too, the first one up to the very top (0.3.48, 2026-11-19:
-"scrolling up in games list doesn't show first section header";
-`nav::reveal_with_heading`).
+into view too, the first one up to the very top
+(`nav::reveal_with_heading`).
 
 ## Controllers
 
@@ -992,20 +925,18 @@ Feedback tab and Settings. It shows **only games with an Android build**
   installed goes through without asking, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`).
   Installed version and updates come from the
   package named by `launch.exec.android`. Android does not let an app in the
-  background open its confirm dialog (2026-11-07: an install whose download
-  finished while the launcher was not in front stayed at "Installing…"):
-  the dialog opens when the launcher is back in front, a dialog left without
+  background open its confirm dialog: the dialog opens when the launcher is back in front, a dialog left without
   an answer comes back by tapping the "Waiting for you to confirm" line, and
   a session that ends without Android saying so is settled on return. Each
   install has its own session callback and download directory. A download
-  that breaks off continues as on the desktop (0.3.74,
-  [above](#installing-and-updating)): `<apk>.part` in the app's cache, picked up
+  that breaks off continues as on the desktop
+  ([above](#installing-and-updating)): `<apk>.part` in the app's cache, picked up
   again within the try, and by the next try when the release's hash is the same.
 * Automatic updates go one at a time, the game started last first
-  (`started.<id>`, 2026-11-29), then in the library's order. A game whose
+  (`started.<id>`), then in the library's order. A game whose
   update is downloading still starts: a tap on its tile, or *Play now* on
   its page (the update installs once the launcher is in front again).
-* Updates by themselves (0.3.25, *Settings → Updates*, off by default):
+* Updates by themselves (*Settings → Updates*, off by default):
   whenever the game list or the launcher's update check finds a newer
   version, installed games are updated one after the other, then the
   launcher; *Only on Wi-Fi* (on by default) waits for an unmetered Wi-Fi or
@@ -1013,12 +944,12 @@ Feedback tab and Settings. It shows **only games with an Android build**
   handed to Android while the launcher is in front, so a game the player is
   in is not replaced. Only while the app runs (no background service). An
   update that fails or is cancelled is not retried until the next start.
-* *Installed only* beside *Refresh* (or *Settings → Library*, 0.3.25) hides
+* *Installed only* beside *Refresh* (or *Settings → Library*) hides
   the games that are not installed; *Show all games* brings them back.
-* Every setting is the current player's (2026-11-07): tile action, warp by
+* Every setting is the current player's: tile action, warp by
   default, installed only, automatic updates, the server and crash reports
   (`player-<first 16 hex of the key>` preferences; a setting the player never
-  set reads as the device's value from before).
+  set reads as the device's own value).
 * Player: *Settings* chooses the player name or links the device to the
   player of another device with a link code (and shows one for the next
   device); the name shows top right. Its key is Ed25519 like the desktop's
@@ -1027,17 +958,17 @@ Feedback tab and Settings. It shows **only games with an Android build**
   The other players of the device wait in `players/<public key>.key`
   (*Settings → Player → Other players on this device*; the name top right is
   their menu); *New player or link code* shelves the current one. Offline
-  (0.3.73, 2026-12-11) the launcher shows the name the last login left and
+  the launcher shows the name the last login left and
   switches between the shelved players all the same: a switch never drops a
   key unless the last login said it has no account.
 * Joining: it starts the game with `warpzone.args` (see
   [integration](integration.md#android)). Codes and invite secrets go to the
   game, which joins the room itself.
 * Like the desktop launcher it marks on each tile, with the same red icons,
-  what the game does not support of the Warpzone baseline, lists every
-  baseline feature on the game page, and has ⚡ *Warp* for games with warp
+  what the game does not support of the recommended features, lists every
+  recommended feature on the game page, and has ⚡ *Warp* for games with warp
   mode (`--warpzone-warp` in `warpzone.args`).
-* *Vanilla* (2026-11-24: Android starts games in vanilla mode too): for a
+* *Vanilla*: for a
   game with `[features] vanilla = true` the game page has *Vanilla* beside
   Play; it passes `--warpzone-vanilla` in `warpzone.args` and
   `warpzone.vanilla = true` (every other start `false`). It remembers the
@@ -1045,15 +976,14 @@ Feedback tab and Settings. It shows **only games with an Android build**
   other mode adds `FLAG_ACTIVITY_CLEAR_TOP` and an explicit, maybe empty,
   `warpzone.args`, so a game that is still running is told, and restarts
   ([integration](integration.md#android)).
-* Switching games (0.3.62, 2026-11-29): it passes its games to every game it
+* Switching games: it passes its games to every game it
   starts (`warpzone.games`, and `--warpzone-games=` in `warpzone.args` when
   there are arguments), so the warp menu's switch list is not empty, and it
   takes a game's switch as an intent (`gg.warpzone.launcher.WARP`,
   extra `warpzone.handoff`): it starts the target with `--warpzone-warp
   --warpzone-handoff-json=<json>`, installing it first when it is not here
   (see [kit](kit.md#warp-mode-the-warp-menu-switching-games)).
-* *Scores* tab (0.3.60, 2026-11-24, the request: "bitte auch Achievements und
-  Leaderboards und Ladders anzeigen"), for every game of the catalog — also
+* *Scores* tab, for every game of the catalog — also
   those without an Android build: **Achievements** — the player's unlocked
   ones per game (count and points; a game opens to its list with dates,
   hidden ones stay hidden until earned; names in the launcher's language),
@@ -1063,16 +993,14 @@ Feedback tab and Settings. It shows **only games with an Android build**
   current season or an earlier one (rating, games, wins, players still
   placing). Read from the server when shown; *Refresh* reads again. Matches
   are found in the games themselves.
-* Settings for all games (0.3.40, *Settings → For all games*): volume,
+* Settings for all games (*Settings → For all games*): volume,
   music and effects volume, vertical sync and the language, the current
   player's own. Display mode and resolution mean nothing on Android and are
   not shown. An Android game cannot read another app's `settings.json`, so
   every start passes the same JSON as the string extra `warpzone.settings`
   ([integration](integration.md#android)) — only once the player has changed
   one of them.
-* Languages (0.3.68, 2026-12-06, the request: "Wenn man im Android Launcher
-  die Sprache für die Spiele ändert, ändert sich die Sprache des Launchers
-  nicht"): the launcher speaks the six languages of the desktop launcher and
+* Languages: the launcher speaks the six languages of the desktop launcher and
   follows the same setting — the current player's *Language* (*Settings → For
   all games*), then the system's language, then English
   ([Languages](#languages)). A change shows at once, and a player switch
@@ -1092,7 +1020,7 @@ signed in CI with the release key (secrets `WZ_ANDROID_KEYSTORE_B64`,
 `WZ_ANDROID_KS_PASS`). Settings accepts `http://10.0.2.2:2998` for a
 `dev/server.toml` server on the emulator's host.
 
-**Application id.** The launcher is `gg.warpzone.launcher` (2026-12-22), and
+**Application id.** The launcher is `gg.warpzone.launcher`, and
 games ask it to switch with the action `gg.warpzone.launcher.WARP`.
 `WZ_ANDROID_APP_ID=<id> android/build.sh` builds it under another id, for an
 instance whose launchers were installed under one: the app keeps that id (so

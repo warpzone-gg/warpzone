@@ -916,7 +916,7 @@ void wz_whoplays_spread_labels(const float *ys, size_t n, float gap, float lo, f
 /*
  * Record a game into a .wzreplay file, watch it, jump to any tick and play on from
  * there (docs/kit.md#replays). A game is a set of callbacks, called on your thread from
- * inside these functions only. Determinism rules: docs/porting-a-game.md.
+ * inside these functions only. Determinism rules: docs/integration.md#determinism-and-rollback.
  *
  * The state you snapshot lands in replays: refer to the player's assets by id, so that
  * nothing of the original game is in it, and to players by seat. Inputs and state must

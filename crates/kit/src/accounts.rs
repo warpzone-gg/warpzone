@@ -1,4 +1,4 @@
-//! The per-seat account picker (design §1, warpzone-game.md §6): "one
+//! The per-seat account picker (design §1, warpzone-game.md §5): "one
 //! controller, one player, one Warpzone account".
 //!
 //! In the game's setup screen each controller's **first option is the

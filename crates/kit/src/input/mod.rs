@@ -2,7 +2,7 @@
 //!
 //! * [`InputModeTracker`]: which kind of input the player uses right now —
 //!   controller, keyboard+mouse or touch — and therefore which hints to show.
-//!   Rule (warpzone-game.md §5): a connected controller shows controller
+//!   Rule (warpzone-game.md §4): a connected controller shows controller
 //!   glyphs until the player touches keyboard or mouse; afterwards the last
 //!   used kind wins. Mouse and touch need no button hints.
 //! * [`glyphs`]: Xbox-style button glyphs (coloured circles with letters,

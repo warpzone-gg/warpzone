@@ -102,8 +102,8 @@ The version is *pending* until a moderator approves it; you get a
 the reason. You can install your pending version yourself to test it:
 `wz mod <game> <name>` shows it, and `wz resolve`, `wz_mods_add` and the
 launcher resolve and download your own pending versions like approved ones
-(0.3.69; they sign in with your key by themselves since 0.3.70). Nobody else gets them, staff included,
-until they are approved.
+(they sign in with your key by themselves). Nobody else gets them, staff
+included, until they are approved.
 
 Only upload your own or properly licensed content. Archives that contain
 material from the original games (ROM data, extracted sprites, music) are
@@ -124,12 +124,17 @@ rejected, and so are executables for games whose mods are data only.
   `wz_host`'s `"lockfile"` (the active set's `lockfile.hash`); joiners read
   it as `lockfile` in the `RoomInfo` of the room list and of
   `WZ_EVENT_ROOM_JOINED`.
+* **Storage** — `<data>/mods/<game>/<name>/<version>/`: the archive, or an
+  unpacked `files/` directory for games with `install = "extract"` (with
+  checks against path traversal, symlinks, duplicate names and archive bombs),
+  plus `warpzone-installed.json`. A sync downloads into staging and only then
+  switches the active set, so an interrupted sync leaves the previous set
+  usable.
 
 ## From inside a game
 
-(0.3.62, 2026-11-29, asked for s25coop's map, scenario
-and campaign catalogs.) A game that browses the archive in its own menus
-needs no HTTP stack of its own: libwarpzone has
+A game that browses the archive in its own menus (maps, scenarios,
+campaigns) needs no HTTP stack of its own: libwarpzone has
 
 | Call | Returns |
 | --- | --- |
@@ -147,8 +152,7 @@ cannot be removed alone. `extract` is 1 for `[mods] install = "extract"`.
 All but `wz_mods_active` block: call them from a loading screen or a thread.
 Strings are freed with `wz_string_free`; `NULL` and `wz_last_error` on failure.
 
-Games can publish too (0.3.71, 2026-12-07, asked for a game's player-made
-maps):
+Games can publish too, for example player-made maps:
 
 | Call | Returns |
 | --- | --- |
@@ -160,9 +164,3 @@ anything is sent), `archive_path` the `.zip`. Both sign in with the local
 identity, which needs a registered account; the upload is moderated like
 any other. Both block. Server side `wz_mods_mine` is `GET
 /accounts/me/mods?game=` ([api.md](api.md)).
-* **Storage** — `<data>/mods/<game>/<name>/<version>/`: the archive, or an
-  unpacked `files/` directory for games with `install = "extract"` (with
-  checks against path traversal, symlinks, duplicate names and archive bombs),
-  plus `warpzone-installed.json`. A sync downloads into staging and only then
-  switches the active set, so an interrupted sync leaves the previous set
-  usable.

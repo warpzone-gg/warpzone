@@ -15,8 +15,8 @@ optional: every game works on its own.
 * **Library** — a portrait tile per game with its artwork from
   [SteamGridDB](https://www.steamgriddb.com) or the server (or generated,
   when there is none) and icons for what it offers: players on one screen, online, mods,
-  ladder. Red icons mark what a game does not support of what every
-  [Warpzone game](warpzone-game.md) aims for (point at them, or focus the
+  ladder. Red icons mark which of the
+  [recommended features](warpzone-game.md) a game does not support (point at them, or focus the
   tile with a controller, to read which). Click a tile for its page;
   right-click for *Play*/*Install*, ⚡ *Warp*, *Change artwork…* (another
   SteamGridDB picture, one of your own, or the generated one) and *Hide*.
@@ -72,7 +72,7 @@ settings — next to the machine's main one. In a game's setup screen, the
 accounts on this machine, or pick
 
 * **Enter link code** — your account already exists on another device (your
-  own laptop, your phone): make a link code there and type it here. Your
+  own computer, your phone): make a link code there and type it here. Your
   account is now on this machine too, with your progress and settings.
 * **New account** — type a name. This works offline; the name is claimed as
   soon as the server can be reached. If someone took it meanwhile, the game
@@ -81,7 +81,7 @@ accounts on this machine, or pick
 The other options of your seat (colour, team, character …) are remembered
 with your account and come back as soon as you pick it — on any machine.
 
-**Who plays with which controller** (launcher, 2026-11-12). Press View
+**Who plays with which controller** (launcher). Press View
 (Back) in the launcher: every account has a button of its own on the
 controller drawn there — A, B, X, Y first, then the D-pad, then the
 sticks — and keeps it. Each player presses their button on their own
@@ -124,7 +124,7 @@ campaign state, options, your colour) are kept with your account, per game:
 
 Each account has 64 MB for savegames (all games together), one savegame up
 to 32 MB, unless the server allows more: warpzone.gg allows 1 GB per account
-and 512 MB per savegame (2026-11-20). Big savegames take their time: a
+and 512 MB per savegame. Big savegames take their time: a
 download or upload may take a minute plus one second per 128 KB.
 
 ## Rooms and private games
@@ -263,26 +263,27 @@ shortcut is written; the launcher closes it for you.
 
 **The compatibility tool "Warpzone"** (Linux and the Deck): Settings → *Install
 Steam compatibility tool* (also part of `warpzone --add-to-steam`, the Deck
-installer) puts it next to Proton. Restart Steam, then for a game Warpzone has
-its own version of — Quake III Arena, for example, installed normally from Steam —
-open *Properties → Compatibility*, tick *Force the use of a specific Steam
-Play compatibility tool* and choose **Warpzone**. Play in Steam now starts
-Warpzone's version with that game's files (installing or updating it first);
+installer) puts it next to Proton. Restart Steam, then for a game you own on
+Steam whose files a Warpzone game can play — your copy of Quake III Arena, for
+example, installed normally from Steam — open *Properties → Compatibility*,
+tick *Force the use of a specific Steam Play compatibility tool* and choose
+**Warpzone**. Play in Steam now starts that Warpzone game with your game's
+files (installing or updating it first);
 Steam shows the game running until you quit it. Steam downloads the
 original's Windows files for it; they are the game files. When the Steam
-folder name does not say which Warpzone game it is, add
+folder name does not say which Warpzone game plays it, add
 `--warpzone-game=<id>` to the game's launch options.
 
 A second tool, **Warpzone (vanilla)**, sits beside it: it starts the same
-Warpzone version, but the game looks like the original — no warp menu, no
+Warpzone game, but the game looks like the original — no warp menu, no
 Warpzone extras. Pick it instead of *Warpzone* to play that way (the
 launcher's *Vanilla* button does the same). On Windows add
-`--warpzone-vanilla` before `%command%` in the launch options. Games learn
-vanilla mode one by one; one that has not yet simply starts as usual.
+`--warpzone-vanilla` before `%command%` in the launch options. A game
+without a vanilla mode simply starts as usual.
 
 **On Windows** Steam has no compatibility tools, so Warpzone uses the games'
 launch options instead: Settings → *Set up Steam launch options* closes
-Steam, sets every installed Steam game Warpzone has a version of to start
+Steam, sets every installed Steam game whose files a Warpzone game plays to start
 through Warpzone, and starts Steam again. Then just press Play in Steam. For
 one game by hand: *Copy Steam launch option* and paste it into the game's
 *Properties → General → Launch Options*. To undo it, empty that field.

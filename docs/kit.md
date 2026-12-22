@@ -1,6 +1,6 @@
-# warpzone-kit: the baseline for Rust games
+# warpzone-kit: the recommended features for Rust games
 
-`warpzone-kit` (crate `crates/kit`) makes the [Warpzone baseline](warpzone-game.md)
+`warpzone-kit` (crate `crates/kit`) makes the [recommended features](warpzone-game.md)
 cheap: the models behind resilient multiplayer, the per-seat account picker,
 Xbox-style button glyphs, the sync prompts, warp mode and the warp menu,
 the common settings, bot ratings with a headless match runner, achievements,
@@ -155,13 +155,11 @@ picker.save_settings(&mut store, &serde_json::to_value(&seat.settings)?)?;
 picker.commit(&mut store); // they start playing: most recently used first next time
 ```
 
-On-screen keyboard bindings (the same in every game and in the warp menu,
-2026-11-17): d-pad/stick = `Move`, **A** = `Press` (the highlighted key),
+On-screen keyboard bindings (the same in every game and in the warp menu):
+d-pad/stick = `Move`, **A** = `Press` (the highlighted key),
 **X** = `Backspace`, **B** = `Cancel`, **Y** = `Shift`, **Menu/START** =
 `Done`; a real keyboard types with `Char`, Backspace, Enter = `Done`, Esc =
-`Cancel`. (Before 2026-11-17, B deleted and cancelled only on an empty
-name; the warp menu fixed X for deleting and B for cancelling.) Names follow the server's
-rule (3–16 of `A-Z a-z 0-9 _ -`); link codes use the code alphabet (no
+`Cancel`. Names follow the server's rule (3–16 of `A-Z a-z 0-9 _ -`); link codes use the code alphabet (no
 `0 O 1 I L`). New accounts work offline and are registered when a server is
 reachable; a name that turned out to be taken shows as `name_conflict`, and
 **A** on it asks for another one.
@@ -194,11 +192,11 @@ match mode.hints() {
 }
 ```
 
-The rule (warpzone-game.md §5): a connected controller shows controller
+The rule (warpzone-game.md §4): a connected controller shows controller
 glyphs until the player touches keyboard or mouse; afterwards the last used
 kind wins.
 
-**Glyphs** are drawn from code — no image files, no licence questions — at
+**Glyphs** are drawn from code — no image files — at
 any pixel size into straight-alpha RGBA8:
 
 ```rust
@@ -237,7 +235,7 @@ let rect = atlas.get(&Glyph::DPad(DPadDir::Up)).unwrap(); // x, y, w, h in atlas
 
 ## Sync prompts
 
-`SyncFlow` is the flow of warpzone-game.md §6 for one account: fetch while
+`SyncFlow` is the flow of warpzone-game.md §5 for one account: fetch while
 loading (ask before replacing local progress with newer remote progress),
 ask before uploading on quit, offer big savegames after a session. Network
 work runs on a background thread; prompts come back as data the game draws.
@@ -307,8 +305,9 @@ can resume, on any machine.
 when a controller is plugged in or pulled out) is the same in every game:
 four tabs, the chain input → player → figure, every option changed at once.
 The behaviour is [warp-menu.md](warp-menu.md); the kit's model of it is
-[below](#the-warp-menu). (The 0.2 tile menu, `WarpMenu` with (Y) mode, (X)
-switch and (B) held, is superseded: [what changed](warp-menu.md#what-changed).)
+[below](#the-warp-menu). (The older tile menu, `WarpMenu` with (Y) mode, (X)
+switch and (B) held, stays for games built against it:
+[the older tile menu API](warp-menu.md#the-older-tile-menu-api).)
 
 **Switching games** lists every Warpzone game all current players can play:
 
@@ -325,9 +324,8 @@ switch_to("my-game", &list[0].id, players, room)?;      // hand-off file + start
 The data scan behind `local_availability` takes about a second; it is kept
 for a minute and then renewed in the background, and `WarpLaunch::from_env`
 (C: `wz_warp_launch_json`) starts it in warp mode (`warp::warm_up()`), so
-opening the list does not stall the frame loop (2026-11-07: a JK2 host
-opening its switch list gave the guests "Connection Interrupted"). Still,
-call it off the frame loop. Online (any remote list), games whose
+opening the list does not stall the frame loop (a host that stalls can drop
+its guests). Still, call it off the frame loop. Online (any remote list), games whose
 descriptor says `warp_online = false` are left out, and guests report only
 `playable_online()` games.
 
@@ -338,8 +336,7 @@ through the launcher when there is one (`warpzone-launcher --warp <game>
 --handoff <file>`, which installs it first if needed), else directly from
 `<home>/games/<id>/current`. Offline that is all.
 
-**On Android** (0.3.62, 2026-11-29, asked for a game's Android build) a
-game has no catalog cache, cannot see another game's data and
+**On Android** (kit 0.3.62 or later) a game has no catalog cache, cannot see another game's data and
 cannot start another app's process, so both halves go through the
 launcher:
 
@@ -371,44 +368,39 @@ launcher:
   game may also send that intent from its own Java code.
 * Seamless switching stays desktop-only; on Android every switch is classic.
 
-**Online, a classic switch cannot carry the room by itself** (2026-11-08,
-asked for the Settlers ports: how does a game started with `HandoffRoom {
-host: true }` tell the guests its room?). It cannot: A may not host B's
+**Online, a classic switch cannot carry the room by itself**: a game
+started with `HandoffRoom { host: true }` has no way to tell the guests its
+room. A may not host B's
 room (one process per identity, below), and once the host's A has exited
 nothing connects its B to the guests — no Warpzone message, no server
 lookup. So every online switch goes through the group (*Seamless
 switching*, **Online**, below): the host's own target must start in
 standby (`seamless::supports(to)` on the host), its B hosts the room and
 reports it with `set_live_room`, and A hands it on as `WarpMessage::Room`.
-The switch list must scroll (or page): the catalog holds 20+ games, and
-lists cut at the first 7–8 entries left the Settlers, JK2, VERA20k and
-others unreachable in two games (2026-11-08, warp video).
-Read the catalog when the list opens, not once at start.
+The switch list must scroll (or page): the catalog holds 20+ games, and a
+list cut at its first entries leaves the rest unreachable. Read the catalog
+when the list opens, not once at start.
 The host's switch list should refuse (or grey out) an online target that
 is not seamless on the host. Guests need not be seamless: a guest whose
 target is not answers `Ready { seamless: false }` and on `Go` switches the
 classic way with `HandoffRoom::join(&live)` — `{ id, host: false, code,
-invite }` from the `Room` message (0.3.31, asked for a Settlers IV port: a
-bare room id gets nobody into an unlisted room, "no such room"). The
+invite }` from the `Room` message (kit 0.3.31 or later; a bare room id gets
+nobody into an unlisted room, "no such room"). The
 hand-off file carries `room.code` and `room.invite` (both optional, left
 out when empty); `WarpLaunch` turns them into `intent.join` (the invite's
 room), `intent.secret` and `intent.code`, and a game started directly gets
 `--warpzone-join <invite or id> [--warpzone-code <code>]`. An `id` that is
-itself an invite link (the pre-0.3.31 way) still works; a game reading the
+itself an invite link (as older games send it) still works; a game reading the
 file itself should prefer `invite`, else join `id` with `code`. A game that is nevertheless started with `host:
 true` (an older game's `WarpMessage::Warp`) hosts as for `--warpzone-host`,
 **public**, so the guests can at least find it in the room list.
 `WarpMessage::Warp { to, room }` (switch now, join `room`) stays understood
 for older games, but a room their A created closes with A.
 
-### The hand-over of answered inputs (2026-11-17)
-
-Designed, **not yet acted on by any game** (2026-11-17: the games do not
-build "Who plays?" as a controller until the owner has tried the
-prototype further; [warp menu §4](warp-menu.md#game-start-and-hand-over-2026-11-17)).
+### The hand-over of answered inputs
 
 Whoever asked "Who plays?" hands every answered input on, so the next game
-asks only inputs that are new:
+asks only inputs that are new ([warp menu §4](warp-menu.md#game-start-and-hand-over)):
 
 ```rust
 let launch = WarpLaunch::from_env();            // reads WARPZONE_INPUTS, or the hand-off's `inputs`
@@ -421,14 +413,14 @@ for i in &launch.inputs {
         InputPlays::Nobody => { /* answered "not playing": do not ask */ }
     }
 }
-// Warping on: pass them along (2026-11-18).
+// Warping on: pass them along.
 switch_to_with_inputs("my-game", &to, players, room, launch.inputs.clone())?;
 // seamless: Outgoing::begin_with_inputs(.., id, inputs); a Handoff filled by
 // hand: switch_to_handoff(&handoff). Plain switch_to / Outgoing::begin hand
 // on none.
 ```
 
-From C (0.3.46): `wz_warp_launch_json` has `"inputs"` (and `"party"`);
+From C: `wz_warp_launch_json` has `"inputs"` (and `"party"`);
 `wz_warp_switch_with_inputs` / `wz_warp_out_begin_with_inputs` take that
 list as their last argument (`NULL` = none) — no need to set
 `WARPZONE_INPUTS` in the game's own environment.
@@ -439,11 +431,11 @@ Recognise a controller by `key` (the stable identity), not by `device`'s
 connection number. The rules: no or one controller → no question; two or
 more and all in the list → no question; an input not in the list → only it
 is asked; the list is handed on unchanged except for what was answered in
-this game. The launcher sends it since 0.3.43 ([launcher](launcher.md#local-party)).
+this game. The launcher sends it ([launcher](launcher.md#local-party)).
 
 ### Seamless switching
 
-2026-11-05: switching games must not stop the game for even a second.
+Seamless switching does not stop the game for even a second.
 `warp::seamless` runs both games for a moment: the game being left (**A**)
 starts the target (**B**) in **standby** and plays on; B starts hidden, loads
 the players' last save of B and joins B's room; when B is ready, A tells it to
@@ -473,7 +465,7 @@ if let Some(mut sb) = Standby::from_launch(&launch, "my-game") {
         Order::Abort(_) => std::process::exit(0), // quietly, without saving
     } }
     sb.active();
-    // Keep calling sb.poll(); draw sb.status_line() ("Tiberian Sun speichert … · 3 s") while Some.
+    // Keep calling sb.poll(); draw sb.status_line() ("Blob Brawl speichert … · 3 s") while Some.
 }
 
 // ---- A: the player picked a game in the switch list
@@ -481,7 +473,7 @@ if seamless::supports(&to) {
     let mut out = Outgoing::begin("my-game", &to, players, room, None)?;
     // each frame, playing on:
     match out.poll() {
-        Progress::Preparing(_) => draw_corner(out.status_line()), // "Jedi Knight II lädt den Spielstand … · 7 s"
+        Progress::Preparing(_) => draw_corner(out.status_line()), // "Arrow Arena lädt den Spielstand … · 7 s"
         Progress::Ready => out.take_over(),                       // online: group.local_ready() instead
         Progress::Active => { hide_window(); mute(); out.saving(); save_warp_state(); out.done(); exit(0) }
         Progress::Failed(reason) => log::warn!("{reason}"),        // play on
@@ -508,7 +500,7 @@ Some(&r.code), r.secret())` (or the invite link through `wz_handle_launch`)
 — without the code or the invite nobody gets into an unlisted room ("no
 such room"). So every machine loads in parallel and only the joining waits
 for the room. (`set_room(id, code)` / `group.set_room(&id)` are the same
-without the invite, and dropped the code on the way before 0.3.21.)
+without the invite.)
 
 Only ever **one process of a device identity in a room**: A must not host
 B's room for B, nor stay in it once B joined. B's host would join as the
@@ -517,10 +509,9 @@ the two host processes every 15–30 s (lost messages, a session that never
 starts). Rooms are a **star**: guests reach only the host, never each
 other, so lockstep games relay guest-to-guest traffic through the host.
 And a game that closes its room right before exiting (A after `done`) can
-simply drop its client (`wz_destroy`): since 0.3.21 that waits (up to 3 s)
-until the server has the room closed — before, a host that switched every
-minute hit "you host too many rooms already" (three) after the third
-switch. Each guest
+simply drop its client (`wz_destroy`): that waits (up to 3 s) until the
+server has the room closed, so a host that switches often does not hit "you
+host too many rooms already" (three). Each guest
 answers `WarpMessage::Ready { switch, seamless:
 true }` when its B is ready — or at once with `seamless: false` when
 `supports(to)` is false (it switches the classic way on Go). The host feeds
@@ -543,7 +534,7 @@ B's status file is rewritten by `sb.report(..)` (C:
 every phase) — only when the game calls them. A game whose loading blocks
 its loop for more than 15 s (a big map, a slow disk) is taken for dead and
 the switch aborted: call `report` (or `poll`) from a second thread every
-0.5 s while it loads (s25coop does this, 2026-11-08).
+0.5 s while it loads.
 
 C: `wz_warp_seamless_declare`, `wz_warp_out_*` (A), `wz_warp_standby_*` (B),
 `wz_warp_group_*` (host) in `warpzone.h`; a complete program that is both
@@ -554,11 +545,10 @@ not keep a second game process alive in the background.
 
 ## Vanilla mode
 
-(0.3.48, 2026-11-19: the request: "a Warpzone (vanilla) entry that uses the
-warpzone provided engine but makes the game look like vanilla (hiding warp
-ui, warpzone integration and other enhancements)".) The launcher's *Vanilla*
-button and the Steam tool "Warpzone (vanilla)" start a game with
-`--warpzone-vanilla` and `WARPZONE_VANILLA=1`. On Android (2026-11-24) the
+Vanilla mode runs a game on its Warpzone-enabled engine but makes it look
+like the original: no warp UI, no Warpzone integration, no other
+enhancements. The launcher's *Vanilla* button and the Steam tool "Warpzone
+(vanilla)" start a game with `--warpzone-vanilla` and `WARPZONE_VANILLA=1`. On Android the
 argument comes in the `warpzone.args` extra and as the boolean extra
 `warpzone.vanilla`: the game's activity puts the arguments in `WARPZONE_ARGS`
 (one per line) and `warpzone.vanilla` in `WARPZONE_VANILLA`, as the template's
@@ -583,8 +573,7 @@ would not recognise:
 * other enhancements: more players than the original, bots and modes it did
   not have, changed defaults, new options in its menus.
 
-It keeps what cannot be seen as an addition: the port's engine and
-rendering, controller support the original had, fixes that do not change the
+It keeps what cannot be seen as an addition: the engine and rendering, controller support the original had, fixes that do not change the
 game. Saves and settings stay the game's own.
 
 `vanilla::requested(args, env)` reads a given argument list;
@@ -670,7 +659,7 @@ draw(&ui.view()); // tabs, rows (cells with label/detail/focus/dashed), footer, 
   open menu is closed. A controller plugged in or pulled out anywhere sends
   `DevicesChanged { machine }`; that machine opens its menu on the Players
   tab. `warp::pause_text` writes "Paused by …" for the other devices.
-* **Seats** gained what the menu needs: `TakeAlso` (one player on several
+* **Seats** have what the menu needs: `TakeAlso` (one player on several
   figures), `LetGo` (give up one), each seat's `when_idle` (stand still / AI
   takes over; seats added as AI go back to the AI), `ai` strength `Shared`
   ("AI · like all", `SetAiShared`, `SetAiAll`) or `Own`, `AddSharedAi`,
@@ -692,14 +681,14 @@ draw(&ui.view()); // tabs, rows (cells with label/detail/focus/dashed), footer, 
   remapping, for every game and the launcher of the device. Look an input up
   when it appears; `UiEvent::Action(Action::AssignInput { machine, .. })`
   is stored by that machine; `UiEvent::Remapped` by this one.
-* **Who plays? as one big controller** (2026-11-18,
-  [`warp_ui::who_plays`](../crates/kit/src/warp_ui/who_plays.rs);
-  [warp-menu.md](warp-menu.md#who-plays-as-one-big-controller-2026-11-18)):
+* **Who plays? as one big controller**
+  ([`warp_ui::who_plays`](../crates/kit/src/warp_ui/who_plays.rs);
+  [warp-menu.md](warp-menu.md#who-plays-as-one-big-controller)):
   `WhoPlays::open(inputs, ask, accounts)` with this device's inputs (the
   holder or remembered assignment as `current`, pre-selected) and accounts in
   the order they came; `press(input, WpButton)` for every press of every
   local input (`stick_button` turns stick positions into the four direction
-  buttons), `tick(ms)` for the 3 s auto-close (`set_auto_close_ms`, 0.3.55: another
+  buttons), `tick(ms)` for the 3 s auto-close (`set_auto_close_ms` sets another
   wait; 0 closes at the next `tick`, as the launcher does). `account_on(button)` /
   `ACCOUNT_BUTTONS` (A B X Y, D-pad, left and right stick in four directions,
   LB RB LT RT, L3 R3), `chosen_by`, `state`, `view` (pad or list), `list`,
@@ -709,9 +698,8 @@ draw(&ui.view()); // tabs, rows (cells with label/detail/focus/dashed), footer, 
   on `WpEvent`: `NewAccount` (create it, then `add_account` + `choose`),
   `LinkCode` (check it, the same), `Remap`, `Notice` (toast) and `Started`
   (seat the picks; `None` = does not play; store them in
-  `controllers.json`). The launcher keeps its 2026-11-17 dialog.
-  **From C** (0.3.46, asked by VERA20k, which loads libwarpzone at run
-  time): `wz_whoplays_new(inputs, ask, accounts)`, `_press(input, "a")`
+  `controllers.json`). The launcher uses the same model.
+  **From C**: `wz_whoplays_new(inputs, ask, accounts)`, `_press(input, "a")`
   (buttons by snake_case name, `"d_up"`, `"l_left"`, `"start"`, `"view"`),
   `_tick`, `_start`, `_choose`, `_add_account`, `_set_columns`,
   `_type_text` / `_backspace` / `_type_done`, `_view_json` (everything to
@@ -850,8 +838,8 @@ and watching must earn nothing: call `achievements.set_muted(true)` for those.
 A replay is a `.wzreplay` file: the game's inputs, keyframes of its state,
 checksums, and the stats and timeline the game declares. The format is in
 [`crates/kit/src/replay.rs`](../crates/kit/src/replay.rs). A game implements
-`ReplayGame` on its deterministic simulation; the [determinism
-rules](porting-a-game.md#2-skeleton) apply to all of it:
+`ReplayGame` on its deterministic simulation (the same inputs give the same
+state on every machine and platform):
 
 ```rust
 use warpzone_kit::replay::*;
@@ -866,11 +854,10 @@ impl ReplayGame for Sim {
 
 Tick `t` is the state after `t` steps. Inputs of tick `t` take it to `t + 1`.
 
-**Keep the original out of it.** A keyframe is the game's own state, and it is
-shared. State must refer to the player's assets by **ID**, never embed them: no
-sprites, sounds, level data or text from the original, so that nothing of the
-original ends up in a replay. Loading a keyframe finds the assets by ID in the
-viewer's own copy.
+**Assets by ID.** A keyframe is the game's own state, and replays are
+shared. State refers to the game's assets (sprites, sounds, level data, text)
+by **ID** and never embeds them, which keeps replays small; loading a
+keyframe finds the assets by ID in the viewer's own game data.
 
 **Keep names out of it.** The server cannot look inside chunks, and account
 deletion relies on names being in the header and nowhere else. So inputs and
@@ -1014,8 +1001,9 @@ rx.advance(&mut sim, ticks_this_frame)?;        // loads the keyframe, then simu
 * Spectators are apart from players in `Client`: `peers()` and `broadcast` leave
   them out, or they would see the game live, and whatever they send is dropped.
   They come with `Event::SpectatorJoined`, not `PeerJoined`.
-* A game whose watchers need a two-way connection (Minecraft's spectator mode
-  logs in and sends its camera through a tunnel) opts in on the host with
+* A game whose watchers need a two-way connection (in Horizon, which plays
+  Minecraft: Java Edition files, a spectator logs in and sends its camera
+  through a tunnel) opts in on the host with
   `Client::accept_spectator_data(&[channels])` (C: `wz_accept_spectator_data`):
   spectators' data on those channels arrives as `Event::PeerData`, and
   `Client::is_spectator(peer)` tells it apart from a player's. Every other
@@ -1055,9 +1043,8 @@ marks are off, because game fonts draw them as boxes. Catalogs are ordinary
 [`crates/kit/i18n/*.ftl`](../crates/kit/i18n) files and anybody may correct them; a
 test keeps the six at the same keys and placeholders.
 
-Translate only what we wrote. The original's text appears in whatever languages
-the player's copy has: a translation of it is still the original's text. Check
-that your layout survives German's long words and that your font has Cyrillic and
+The catalogs cover the texts the kit and the game add; text from the game's
+data files comes in whatever languages those files have. Check that your layout survives German's long words and that your font has Cyrillic and
 Chinese.
 
 ## C API
@@ -1082,7 +1069,7 @@ functions only.
 |---|---|---|
 | `<home>/settings.json` | launcher | common settings ([above](#common-settings)) |
 | `<home>/catalog-full.json` | launcher, `warp::catalog::store`/`refresh` | the server's `/api/v1/games` as it came, for switching games offline; keys this kit does not know are ignored |
-| `<home>/catalog.json` | the same | that catalog with only the keys every kit before 0.3.5 knows: their descriptor types refuse unknown keys (kits before 0.3.1 dropped every game over `install.hosted`) |
+| `<home>/catalog.json` | the same | that catalog with only the keys every kit before 0.3.5 knows: their descriptor types refuse unknown keys |
 | `<home>/launcher.path` | launcher | its executable, so games can switch through it (`WARPZONE_LAUNCHER` in a game's environment wins) |
 | `<home>/warp/handoff-<ts>.json` | `warp::switch_to` | players, devices, seats and room for the next game; older than a day: deleted |
 | `<home>/accounts/…` | warpzone-core | accounts, player settings, sync caches |

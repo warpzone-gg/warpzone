@@ -3,7 +3,7 @@
 
 web-legal = 法律信息与联系方式
 web-nav-games = 游戏
-web-nav-baseline = Warpzone 游戏
+web-nav-baseline = 推荐功能
 web-nav-rooms = 开放的房间
 web-nav-launcher = 启动器
 web-for-agents = 面向 AI 智能体
@@ -47,6 +47,7 @@ web-room-approves = 需房主批准
 web-room-code = 房间码
 web-join = 加入
 web-needs = 需要：{ $what }
+web-plays = 适用于 { $what } 游戏文件的引擎
 web-deck = <b>Steam Deck：</b>在桌面模式下，下载 { $file } 并打开——它会安装启动器，并连同封面图添加到 Steam，可直接在游戏模式中使用。
 web-launcher-github = GitHub 上的启动器版本
 web-launcher-soon = 启动器的首个版本即将发布；在此之前，游戏可以独立运行。
@@ -59,7 +60,7 @@ web-stat-games = 游戏
 web-stat-rooms = 开放的房间
 web-stat-players = 房间内玩家
 web-stat-mods = 模组
-web-games-sub = 每款游戏都从你自己的原版副本运行。启动器负责安装和更新。
+web-games-sub = 需要原版游戏文件的游戏会使用你自己的副本。启动器负责安装和更新。
 web-rooms-sub = 当前的公开房间。私密游戏使用房间码或邀请链接，绝不会列出。
 web-how = 工作原理
 web-how-sub = 无需带密码的账号，无需电子邮箱，没有聊天——直接开玩。
@@ -128,26 +129,26 @@ web-tip-no = 尚不支持
 web-tip-na = 不适用
 web-badges-label = 这款游戏尚不支持的 Warpzone 功能
 web-features = Warpzone 功能
-web-features-unstated = 这款游戏尚未说明支持 <a href="/warpzone-game">Warpzone 基准</a>中的哪些内容。
-web-features-sub = 这款游戏目前支持的 <a href="/warpzone-game">Warpzone 基准</a>内容。尚不支持的功能会标记在其封面上、此处和启动器中。
+web-features-unstated = 这款游戏尚未说明支持哪些<a href="/warpzone-game">推荐功能</a>。
+web-features-sub = 这款游戏目前支持的<a href="/warpzone-game">推荐功能</a>。尚不支持的功能会标记在其封面上、此处和启动器中。
 web-status-yes = 支持
 web-status-partly = 部分支持
 web-status-no = 尚不支持
 web-status-na = 不适用
 web-status-unstated = 未说明
-web-baseline-title = 怎样才算 Warpzone 游戏
-web-baseline-sub = 为你已拥有的游戏打造的全新引擎：它使用你自己的副本运行原版游戏，尽可能忠于原作——并加入下列所有功能。游戏会在封面上用这些图标加删除线，标出尚不支持的功能。
-web-baseline-agents = 面向 AI 智能体：把一款游戏变成 Warpzone 游戏
+web-baseline-title = 推荐功能
+web-baseline-sub = 我们建议 Warpzone 上的游戏支持的功能，以及库为每项功能提供的帮助。游戏会在封面上用这些图标加删除线，标出尚不支持的功能。
+web-baseline-agents = 面向 AI 智能体：为游戏加入 Warpzone
 web-tip-unstated = { $feature }：未说明
 web-matrix-legend = { $yes } 支持 · { $partly } 部分支持 · { $no } 尚不支持 · { $na } 不适用 · ? 未说明。将鼠标悬停在标记上可查看详情。
 web-glance = 概览
-web-glance-sub = { $name } 上的每款游戏都以此基准衡量。游戏会标出尚不支持的内容——在启动器和此处的封面上显示相同的图标并加删除线。
+web-glance-sub = 我们为 { $name } 上的游戏推荐的功能。游戏会标出尚不支持的内容——在启动器和此处的封面上显示相同的图标并加删除线。
 web-which = 哪款游戏有什么
 web-developers = 面向开发者：描述文件的 <a href="{ $src }/blob/main/docs/descriptors.md#features"><code>[features]</code></a>、<a href="{ $src }/blob/main/docs/integration.md">集成指南</a>和<a href="/for-ai-agents">面向 AI 智能体的说明</a>。
-web-baseline-description = Warpzone 基准：每款 Warpzone 游戏提供的内容，以及哪款游戏支持什么。
+web-baseline-description = 我们为 Warpzone 上的游戏推荐的功能、库为每项功能提供的帮助，以及哪款游戏支持什么。
 web-english-only = 本文档仅提供英文版。
 web-agents-formats = Markdown 版本：<a href="/for-ai-agents.md">/for-ai-agents.md</a> · 供爬虫和智能体使用：<a href="/llms.txt">/llms.txt</a>
-web-agents-description = 如果有人要求你把一款游戏变成 warpzone.gg 游戏：这里有规则、步骤和检查清单。
+web-agents-description = 如果有人要求你把一款游戏变成 warpzone.gg 游戏：这里有步骤和检查清单。
 web-legal-contact = 联系方式：{ $link }
 web-legal-no-contact = 此实例尚未公布联系地址。
 web-legal-description = 本服务存储哪些内容、谁能看到，以及如何删除。

@@ -365,11 +365,12 @@ pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
         let req = g.requires.as_ref().map(|r| format!(r#"<p class="ver">{}</p>"#, ui.f("web-needs", &[("what", esc(r).into())]))).unwrap_or_default();
         let _ = write!(
             cards,
-            r#"<article class="card">{banner}<div class="body"><h3><a href="/games/{id}">{name}</a></h3><p class="tagline">{tag}</p>{caps}{badges}{req}{dl}</div></article>"#,
+            r#"<article class="card">{banner}<div class="body"><h3><a href="/games/{id}">{name}</a></h3>{plays}<p class="tagline">{tag}</p>{caps}{badges}{req}{dl}</div></article>"#,
             caps = capability_icons(ui, g),
             banner = banner(&state, ui, g),
             id = esc(&g.id),
             name = esc(&g.name),
+            plays = plays_line(ui, g),
             tag = esc(&g.tagline),
             badges = badges(ui, g, n),
             req = req,
@@ -488,6 +489,12 @@ pub async fn download_latest(State(state): State<AppState>, Path(platform): Path
     url.map(|u| Redirect::temporary(&u).into_response()).ok_or_else(|| ApiError::not_found(format!("no launcher for {platform} here")))
 }
 
+/// "Engine for <game> game files" under a game's name: the engine is the
+/// listing, the original game only what its files are (descriptor `plays`).
+fn plays_line(ui: Ui, g: &GameDescriptor) -> String {
+    g.plays.as_ref().map(|p| format!(r#"<p class="plays muted">{}</p>"#, ui.f("web-plays", &[("what", esc(p).into())]))).unwrap_or_default()
+}
+
 pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<String>) -> Response {
     let Ok(g) = state.game(&id) else { return not_found(&state, ui) };
     let rooms = list_public(&state, &RoomQuery { game: Some(id.clone()), ..Default::default() });
@@ -496,9 +503,10 @@ pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
         .map(|a| format!(r#"<img src="{}" alt="" style="width:100%;max-height:300px;object-fit:cover;border-radius:14px;margin-top:20px">"#, esc(&a)))
         .unwrap_or_default();
     let mut body = format!(
-        r#"{hero}<div class="game-head"><div><h1>{name}</h1><p class="lead muted" style="margin:0">{tag}</p>{badges}</div>
+        r#"{hero}<div class="game-head"><div><h1>{name}</h1>{plays}<p class="lead muted" style="margin:0">{tag}</p>{badges}</div>
 <div>{home}</div></div>"#,
         name = esc(&g.name),
+        plays = plays_line(ui, &g),
         tag = esc(&g.tagline),
         badges = badges(ui, &g, rooms.len()),
         home = g.homepage.as_ref().map(|h| format!(r#"<a class="btn" href="{}">{}</a>"#, esc(h), ui.t("web-project-page"))).unwrap_or_default(),

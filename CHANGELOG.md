@@ -3,6 +3,29 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.83
+
+- Games show under their name which game's files they play ("Engine for …
+  game files"), in the launcher and on the website, so a listing never reads
+  as the original game.
+- The website's "What makes a Warpzone game" page is now "Recommended
+  features": what we recommend a game supports and what the library does for
+  each, without rules on how a game must be made.
+
+### Under the hood
+
+- Descriptor key `plays` (up to 120 characters): the game whose files the
+  engine plays. Servers leave it out for clients before 0.3.83.
+- The website renders `docs/warpzone-game.md` and `docs/for-ai-agents.md` as
+  the public repository has them: `public:omit` passages and their markers no
+  longer show.
+- Docs: the "legally clean" section, the provenance process and the porting
+  playbook are no longer part of the public docs; dated change notes are
+  gone everywhere; `[provenance]` is documented as optional (as the server
+  has treated it); games are named by their engine with the game files they
+  play. The determinism rules for replays and rollback are in
+  docs/integration.md.
+
 ## 0.3.80
 
 - Android: the launcher's app id is now `gg.warpzone.launcher`. It installs
