@@ -3,6 +3,17 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.84
+
+- No change for players: the public release builds for macOS run again.
+
+### Under the hood
+
+- Release workflow: the macOS job runs on `macos-15-intel` (on `macos-latest`
+  GitHub cancelled it after it never got a runner), and the GitHub release no
+  longer waits for it: without a macOS build it is published with the other
+  assets, and re-running the failed jobs adds the macOS ones.
+
 ## 0.3.83
 
 - Games show under their name which game's files they play ("Engine for …

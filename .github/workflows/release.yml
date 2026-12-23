@@ -219,9 +219,11 @@ jobs:
           name: launcher-android
           path: dist/warpzone-launcher-*.apk
 
+  # The Intel runners: macos-latest (arm64) jobs sat in the queue until GitHub
+  # cancelled them ("not acquired by Runner"). Both slices cross-build fine here.
   macos:
     needs: notices
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -243,8 +245,15 @@ jobs:
             dist/wz-*
             dist/warpzone-launcher-*
 
+  # Not held back by macOS: when no macOS runner comes, the release goes out
+  # without the four macOS assets; re-running the failed jobs adds them.
   release:
     needs: [version, libwarpzone-linux, libwarpzone-android, wz-linux, server, launcher-linux, launcher-android, macos]
+    if: >-
+      always() && needs.version.result == 'success' && needs.libwarpzone-linux.result == 'success' &&
+      needs.libwarpzone-android.result == 'success' && needs.wz-linux.result == 'success' &&
+      needs.server.result == 'success' && needs.launcher-linux.result == 'success' &&
+      needs.launcher-android.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -257,6 +266,7 @@ jobs:
       - name: Check the asset list and write SHA256SUMS
         env:
           V: ${{ needs.version.outputs.version }}
+          MACOS: ${{ needs.macos.result }}
         run: |
           # Only these files: the artifacts also hold the launchers' staging
           # directories (dist/warpzone-launcher-*/), which are not assets.
@@ -273,6 +283,9 @@ jobs:
             warpzone-server-$V-x86_64-linux-musl warpzone-server-$V-aarch64-linux-musl \
             warpzone-launcher-$V-linux-x86_64.tar.gz warpzone-launcher-$V-windows-x86_64.zip \
             warpzone-launcher-$V-macos-universal.tar.gz warpzone-launcher-$V-android.apk; do
+            if [ "$MACOS" != success ]; then
+              case "$f" in *apple-darwin*|*macos*) echo "::warning::no macOS build: $f left out"; continue ;; esac
+            fi
             [ -f "$f" ] || { echo "::error::missing asset $f"; exit 1; }
             cp "$f" ../release/
           done
