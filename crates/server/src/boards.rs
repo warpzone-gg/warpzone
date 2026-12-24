@@ -193,7 +193,7 @@ pub fn top_for(
     Ok(BoardResponse {
         game: g.id.clone(),
         board: board_id.into(),
-        title: b.title.clone(),
+        title: b.title.to_string(),
         kind: b.kind.clone(),
         ruleset: ruleset.into(),
         season: season.into(),
@@ -246,7 +246,7 @@ pub fn keys(state: &AppState, g: &GameDescriptor, family_id: &str, ruleset: &str
     Ok(BoardKeys {
         game: g.id.clone(),
         board: family_id.into(),
-        title: b.title.clone(),
+        title: b.title.to_string(),
         kind: b.kind.clone(),
         ruleset: ruleset.into(),
         season: season.into(),

@@ -152,7 +152,7 @@ impl App {
                 app.transfers.preparing.retain(|(g, d)| !(*g == gid && *d == req.id));
                 match r {
                     Ok(sender) => app.transfers.sending.push(Sending { game: gid, data: req.id, sender }),
-                    Err(e) => app.toast(format!("{}: {e}", req.label)),
+                    Err(e) => app.toast(format!("{}: {e}", crate::tr::text(&req.label))),
                 }
             })
         });

@@ -81,6 +81,11 @@ pub fn order() -> Vec<String> {
     v
 }
 
+/// A descriptor text in the language shown now (else English).
+pub fn text(t: &warpzone_protocol::text::Text) -> &str {
+    t.pick(&order()).1
+}
+
 /// A value for [`tr!`](crate::tr).
 pub trait Val {
     fn val(&self) -> Arg<'_>;
@@ -127,6 +132,19 @@ macro_rules! tr {
     };
 }
 pub(crate) use tr;
+
+/// A published time (RFC 3339, UTC) as the date and time of day in the
+/// player's time zone, the same in every language: 2026-12-24 17:44. What
+/// is no such time stays its date.
+pub fn date_time(iso: &str) -> String {
+    match warpzone_core::localtime::parse_utc(iso) {
+        Some(t) => {
+            let (y, m, d, h, mi) = warpzone_core::localtime::local(t);
+            format!("{y}-{m:02}-{d:02} {h:02}:{mi:02}")
+        }
+        None => iso.get(..10).unwrap_or(iso).to_string(),
+    }
+}
 
 /// A Unix time as a date, the same in every language: 2026-11-01.
 pub fn date(t: i64) -> String {

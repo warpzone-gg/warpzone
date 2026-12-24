@@ -8,6 +8,21 @@ import java.io.InputStream;
 import java.security.MessageDigest;
 
 final class Util {
+    /**
+     * A published time (ISO, UTC) as date and time of day in this device's
+     * time zone and the language shown now ("24. Dezember 2026, 17:44"):
+     * some games publish several versions a day. Anything else stays its date.
+     */
+    static String dateTime(String iso) {
+        try {
+            java.time.ZonedDateTime t = java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault());
+            return java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.LONG, java.time.format.FormatStyle.SHORT)
+                    .withLocale(java.util.Locale.forLanguageTag(Tr.language())).format(t);
+        } catch (Exception e) {
+            return iso.split("T")[0];
+        }
+    }
+
     private Util() {
     }
 

@@ -3,6 +3,43 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.87
+
+- Game pages can be fully in your language: games can now give their
+  description, tagline and labels in several languages, on the website, in
+  the launcher and on Android.
+- A game's page on the website starts with what you want to know, in plain
+  words (play alone, computer players, up to 12 on one screen, …); the full
+  list stays one click away under *All functions*.
+- Release news shows the time of day as well as the date, in your own time
+  zone, on the website and in the launcher.
+- Portable launcher: make a folder named `portable` beside the launcher and
+  everything (settings, accounts, installed games) stays in there, also on a
+  USB stick or under another drive letter.
+- A game's page says in one line how to start playing.
+- The start page says plainly that games for classics are new engines that
+  read your own copy of the original and never change it, and shows no
+  counters that are zero.
+
+### Under the hood
+
+- Descriptor texts as language maps: `tagline`, `description`, `requires`,
+  `[[data]]` `label`/`description`, `[rooms] display` `label`, `[[ladder]]`
+  and `[[leaderboards]]` `title`, `[mods] categories` `label`/`description`
+  take a string (English) or `{ en = "…", de = "…" }` (`en` required).
+  `warpzone_protocol::text::Text` (derefs to its English text, `pick`/`get`
+  by language). API: the plain field stays English, the map goes beside it
+  as `<field>_i18n`; `GET /games?lang=de` (and `/games/{id}`) puts that
+  language into the plain fields. Clients before 0.3.87 get no `_i18n` keys.
+  Website texts fall back to English with `lang="en"` on their element; the
+  link preview's description follows the visitor's language.
+- Website: `<time class="local">` written out by the page in the visitor's
+  zone and language (`2026-12-24 16:44 UTC` without scripts).
+- `warpzone_core::localtime` (system zone rules, Unix and Windows);
+  `warpzone_core::paths::portable()`: a `portable` folder beside the program
+  is `<data>` unless the program lies inside the normal `<data>` (a game the
+  launcher installed); the launcher passes it on as `WARPZONE_HOME`.
+
 ## 0.3.86
 
 - One release can hold several games, each with rules of its own: a change in

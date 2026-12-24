@@ -117,6 +117,12 @@ fn report_own(settings: &settings::Settings, title: &str, detail: &str) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Portable (a folder `portable` beside the launcher): the games it starts
+    // keep their data in there too. First thing, while there is one thread.
+    if let Some(p) = warpzone_core::paths::portable().filter(|p| *p == warpzone_core::paths::home()) {
+        // SAFETY: no other thread exists yet to read the environment.
+        unsafe { std::env::set_var("WARPZONE_HOME", p) };
+    }
     report_own_crashes();
     if let Some(i) = args.iter().position(|a| a == "--render-art") {
         render_art(std::path::Path::new(args.get(i + 1).map(String::as_str).unwrap_or("art")));

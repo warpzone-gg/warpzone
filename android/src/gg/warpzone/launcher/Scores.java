@@ -227,7 +227,7 @@ final class Scores {
         List<String[]> opts = new ArrayList<>();
         for (int i = 0; i < bs.length(); i++) {
             JSONObject b = bs.optJSONObject(i);
-            if (b != null) opts.add(new String[] {b.optString("id"), b.optString("title", b.optString("id"))});
+            if (b != null) opts.add(new String[] {b.optString("id"), Game.text(b, "title").isEmpty() ? b.optString("id") : Game.text(b, "title")});
         }
         if (opts.isEmpty()) return;
         board = chips(body, opts, board, id -> {
@@ -310,7 +310,7 @@ final class Scores {
         List<String[]> opts = new ArrayList<>();
         for (int i = 0; i < qs.length(); i++) {
             JSONObject q = qs.optJSONObject(i);
-            if (q != null) opts.add(new String[] {q.optString("id"), q.optString("title", q.optString("id"))});
+            if (q != null) opts.add(new String[] {q.optString("id"), Game.text(q, "title").isEmpty() ? q.optString("id") : Game.text(q, "title")});
         }
         if (opts.isEmpty()) return;
         queue = chips(body, opts, queue, id -> {

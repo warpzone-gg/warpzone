@@ -11,7 +11,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use std::fmt::Write;
 use warpzone_protocol::api::{ReleaseInfo, RoomInfo, Skill, Style};
-use warpzone_protocol::descriptor::GameDescriptor;
+use warpzone_protocol::descriptor::{GameDescriptor, Text};
 
 const CSS: &str = include_str!("../../../site/style.css");
 const LOGO: &str = include_str!("../../../site/logo.svg");
@@ -41,6 +41,21 @@ const PLATFORMS: &[(&str, &str)] = &[
     ("android", "Android"),
 ];
 
+/// A descriptor text in the page's language, escaped, and the ` lang="…"`
+/// for its element when it is another one (English where the game has no
+/// translation): see [`text_in`].
+pub(crate) fn text(ui: Ui, t: &Text) -> (String, String) {
+    let (lang, s) = t.pick(&[ui.lang]);
+    let attr = if lang.eq_ignore_ascii_case(ui.lang) { String::new() } else { format!(r#" lang="{}""#, esc(lang)) };
+    (esc(s), attr)
+}
+
+/// A descriptor text inline: in a `<span lang>` when it is not in the page's language.
+pub(crate) fn text_in(ui: Ui, t: &Text) -> String {
+    let (s, attr) = text(ui, t);
+    if attr.is_empty() { s } else { format!("<span{attr}>{s}</span>") }
+}
+
 fn platform_label(p: &str) -> &str {
     PLATFORMS.iter().find(|(k, _)| *k == p).map(|(_, v)| *v).unwrap_or(p)
 }
@@ -52,6 +67,17 @@ fn mb(bytes: u64) -> String {
 fn date(iso_or_unix: &str) -> String {
     iso_or_unix.get(..10).unwrap_or(iso_or_unix).to_string()
 }
+
+/// A release's date and time of day (2026-12-24: several versions a day), in
+/// the visitor's time zone: the page's script ([`LOCAL_TIMES`]) writes it out
+/// in their language; without scripts it reads `2026-12-24 16:44 UTC`.
+fn when(iso: &str) -> String {
+    let (Some(day), Some(time)) = (iso.get(..10), iso.get(11..16).filter(|_| iso.as_bytes().get(10) == Some(&b'T'))) else { return esc(&date(iso)) };
+    format!(r#"<time class="local" datetime="{}">{day} {time} UTC</time>"#, esc(iso))
+}
+
+/// Turns every `<time class="local">` into the visitor's date and time.
+const LOCAL_TIMES: &str = r#"<script>document.querySelectorAll("time.local").forEach(function(t){var d=new Date(t.getAttribute("datetime"));if(!isNaN(d))try{t.textContent=d.toLocaleString(document.documentElement.lang,{dateStyle:"long",timeStyle:"short"})}catch(e){}});</script>"#;
 
 pub(crate) fn unix_date(t: i64) -> String {
     let days = t.div_euclid(86_400);
@@ -128,7 +154,7 @@ pub(crate) fn page(state: &AppState, ui: Ui, title: &str, description: &str, bod
   <a class="brand" href="/"><img src="/static/logo.svg" alt="">{name}</a>
   <nav>{nav}</nav>
 </header>
-{body}
+{body}{local_times}
 </div>
 <footer><div class="wrap">
   {links}
@@ -141,6 +167,7 @@ pub(crate) fn page(state: &AppState, ui: Ui, title: &str, description: &str, bod
         description = esc(description),
         name = esc(&cfg.name),
         css = css_version(),
+        local_times = if body.contains(r#"<time class="local""#) { LOCAL_TIMES } else { "" },
     );
     let html = if ui.explicit { carry_lang(&html, ui.lang) } else { html };
     let mut r = axum::response::Html(html).into_response();
@@ -275,7 +302,7 @@ fn downloads(ui: Ui, rel: Option<&ReleaseInfo>, homepage: Option<&str>) -> Strin
         r#"</div><div class="ver">{} {}{}{}</div>"#,
         esc(&r.version),
         if r.prerelease { format!("{} · ", ui.t("web-preview")) } else { "· ".to_string() },
-        date(&r.published),
+        when(&r.published),
         notes,
     );
     s
@@ -317,7 +344,7 @@ fn rooms_table(state: &AppState, ui: Ui, rooms: &[RoomInfo], show_game: bool) ->
         let g = games.by_id.get(&r.game);
         let details: Vec<String> = g
             .and_then(|g| g.rooms.as_ref())
-            .map(|rc| rc.display.iter().filter_map(|f| r.metadata.get(&f.key).map(|v| format!("{}: {}", esc(&f.label), esc(v)))).collect())
+            .map(|rc| rc.display.iter().filter_map(|f| r.metadata.get(&f.key).map(|v| format!("{}: {}", text_in(ui, &f.label), esc(v)))).collect())
             .unwrap_or_default();
         s.push_str("<tr>");
         if show_game {
@@ -346,6 +373,12 @@ fn rooms_table(state: &AppState, ui: Ui, rooms: &[RoomInfo], show_game: bool) ->
     s
 }
 
+/// The numbers under the start page's buttons, leaving out those that are
+/// zero (2026-12-24: "0 open rooms, 0 players" made the site look empty).
+fn stats(items: &[(i64, String)]) -> String {
+    items.iter().filter(|(n, _)| *n > 0).map(|(n, label)| format!("<div><b>{n}</b>{label}</div>")).collect()
+}
+
 pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
     if ui.public {
         return crate::site::public_index(&state, ui);
@@ -362,16 +395,16 @@ pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
     let mut cards = String::new();
     for g in &games {
         let n = rooms.iter().filter(|r| r.game == g.id).count();
-        let req = g.requires.as_ref().map(|r| format!(r#"<p class="ver">{}</p>"#, ui.f("web-needs", &[("what", esc(r).into())]))).unwrap_or_default();
+        let req = g.requires.as_ref().map(|r| format!(r#"<p class="ver">{}</p>"#, ui.f("web-needs", &[("what", text_in(ui, r).into())]))).unwrap_or_default();
+        let (tag, tag_lang) = text(ui, &g.tagline);
         let _ = write!(
             cards,
-            r#"<article class="card">{banner}<div class="body"><h3><a href="/games/{id}">{name}</a></h3>{plays}<p class="tagline">{tag}</p>{caps}{badges}{req}{dl}</div></article>"#,
+            r#"<article class="card">{banner}<div class="body"><h3><a href="/games/{id}">{name}</a></h3>{plays}<p class="tagline"{tag_lang}>{tag}</p>{caps}{badges}{req}{dl}</div></article>"#,
             caps = capability_icons(ui, g),
             banner = banner(&state, ui, g),
             id = esc(&g.id),
             name = esc(&g.name),
             plays = plays_line(ui, g),
-            tag = esc(&g.tagline),
             badges = badges(ui, g, n),
             req = req,
             dl = downloads(ui, releases.get(&g.id), g.homepage.as_deref()),
@@ -404,7 +437,7 @@ pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
     <h1>{hero_1}<br><span class="grad">{hero_2}</span></h1>
     <p class="lead">{lead}</p>
     <div class="btns"><a class="btn primary" href="#games">{browse}</a><a class="btn" href="#launcher">{get_launcher}</a></div>
-    <div class="stats"><div><b>{ng}</b>{s_games}</div><div><b>{nr}</b>{s_rooms}</div><div><b>{np}</b>{s_players}</div><div><b>{nm}</b>{s_mods}</div></div>
+    <div class="stats">{stats}</div>
   </div>
   <div class="art"><img src="/static/logo.svg" alt=""></div>
 </div>
@@ -427,10 +460,12 @@ pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
 
 <section id="launcher"><h2>{launcher_title}</h2><p class="sub">{launcher_sub}</p>
 <div class="panel">{launcher}</div></section>"##,
-        ng = games.len(),
-        nr = rooms.len(),
-        np = players,
-        nm = mods,
+        stats = stats(&[
+            (games.len() as i64, ui.t("web-stat-games")),
+            (rooms.len() as i64, ui.t("web-stat-rooms")),
+            (players as i64, ui.t("web-stat-players")),
+            (mods, ui.t("web-stat-mods")),
+        ]),
         cards = cards,
         rooms = rooms_table(&state, ui, &rooms, true),
         launcher = launcher,
@@ -440,10 +475,6 @@ pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
         lead = ui.t("web-lead"),
         browse = ui.t("web-browse"),
         get_launcher = ui.t("web-get-launcher"),
-        s_games = ui.t("web-stat-games"),
-        s_rooms = ui.t("web-stat-rooms"),
-        s_players = ui.t("web-stat-players"),
-        s_mods = ui.t("web-stat-mods"),
         nav_games = ui.t("web-nav-games"),
         nav_rooms = ui.t("web-nav-rooms"),
         games_sub = ui.t("web-games-sub"),
@@ -502,22 +533,28 @@ pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
     let hero = art_url(&state, &g)
         .map(|a| format!(r#"<img src="{}" alt="" style="width:100%;max-height:300px;object-fit:cover;border-radius:14px;margin-top:20px">"#, esc(&a)))
         .unwrap_or_default();
+    let (tag, tag_lang) = text(ui, &g.tagline);
     let mut body = format!(
-        r#"{hero}<div class="game-head"><div><h1>{name}</h1>{plays}<p class="lead muted" style="margin:0">{tag}</p>{badges}</div>
+        r#"{hero}<div class="game-head"><div><h1>{name}</h1>{plays}<p class="lead muted" style="margin:0"{tag_lang}>{tag}</p>{badges}</div>
 <div>{home}</div></div>"#,
         name = esc(&g.name),
         plays = plays_line(ui, &g),
-        tag = esc(&g.tagline),
         badges = badges(ui, &g, rooms.len()),
         home = g.homepage.as_ref().map(|h| format!(r#"<a class="btn" href="{}">{}</a>"#, esc(h), ui.t("web-project-page"))).unwrap_or_default(),
         hero = hero,
     );
     let _ = write!(body, r#"<section><div class="panel">{}</div>"#, downloads(ui, rel.as_ref(), g.homepage.as_deref()));
+    // What happens, in one line (2026-12-24): a player new to Warpzone asked.
+    if g.install.as_ref().is_some_and(|i| i.hosted || !i.github.is_empty()) {
+        let how = if g.data.iter().any(|d| !d.optional) { ui.t("web-how-to-play-data") } else { ui.t("web-how-to-play") };
+        let _ = write!(body, r#"<p class="muted how">{how}</p>"#);
+    }
     if !g.description.is_empty() {
-        let _ = write!(body, r#"<p>{}</p>"#, esc(&g.description).replace("\n\n", "</p><p>"));
+        let (d, lang) = text(ui, &g.description);
+        let _ = write!(body, r#"<div{lang}><p>{}</p></div>"#, d.replace("\n\n", "</p><p>"));
     }
     if let Some(r) = &g.requires {
-        let _ = write!(body, r#"<p class="notice">{}</p>"#, ui.f("web-you-need", &[("what", esc(r).into())]));
+        let _ = write!(body, r#"<p class="notice">{}</p>"#, ui.f("web-you-need", &[("what", text_in(ui, r).into())]));
     }
     body.push_str("</section>");
     body.push_str(&crate::site::game_section(ui, &g));
@@ -529,7 +566,7 @@ pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
         let _ = write!(body, r#"<section><h2>{}</h2><p class="sub">{}</p><div class="two">"#, ui.t("web-ladder"), ui.t("web-ladder-sub"));
         for q in &g.ladder {
             let s = crate::ladder::standings_inner(&state, &g, &q.id, None, 10);
-            let mut t = format!(r#"<div class="panel"><h3 style="margin-top:0">{}</h3>"#, esc(&q.title));
+            let mut t = format!(r#"<div class="panel"><h3 style="margin-top:0">{}</h3>"#, text_in(ui, &q.title));
             match s {
                 Ok(s) if !s.standings.is_empty() => {
                     let _ = write!(
@@ -566,7 +603,7 @@ pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
     if !g.leaderboards.is_empty() {
         let _ = write!(body, r#"<section><h2>{}</h2><div class="two">"#, ui.t("web-leaderboards"));
         for b in &g.leaderboards {
-            let mut t = format!(r#"<div class="panel"><h3 style="margin-top:0">{}</h3>"#, esc(&b.title));
+            let mut t = format!(r#"<div class="panel"><h3 style="margin-top:0">{}</h3>"#, text_in(ui, &b.title));
             if b.per_key {
                 // A family (one board per level): its most played boards
                 // and their leaders, not hundreds of panels.
@@ -619,7 +656,7 @@ pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
     }
     if let Some(m) = &g.mods {
         let list = crate::modstore::list_inner(&state, &id, &Default::default()).unwrap_or_default();
-        let cats: Vec<String> = m.categories.iter().map(|c| esc(&c.label)).collect();
+        let cats: Vec<String> = m.categories.iter().map(|c| text_in(ui, &c.label)).collect();
         let _ = write!(
             body,
             r#"<section><h2>{}</h2><p class="sub">{}{}</p>"#,
@@ -640,7 +677,7 @@ pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
                 ui.t("web-th-downloads"),
             );
             for x in list.iter().take(50) {
-                let label = m.categories.iter().find(|c| c.id == x.category).map(|c| c.label.as_str()).unwrap_or(&x.category);
+                let label = m.categories.iter().find(|c| c.id == x.category).map(|c| text_in(ui, &c.label)).unwrap_or_else(|| esc(&x.category));
                 let _ = write!(
                     body,
                     r#"<tr><td><a href="/games/{g}/mods/{n}">{t}</a><div class="muted" style="font-size:13px">{d}</div></td><td>{c}</td><td>{a}</td><td>{v}</td><td>{dl}</td></tr>"#,
@@ -648,7 +685,7 @@ pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
                     n = esc(&x.name),
                     t = esc(&x.title),
                     d = esc(&x.description.chars().take(140).collect::<String>()),
-                    c = esc(label),
+                    c = label,
                     a = esc(&x.author),
                     v = esc(&x.latest),
                     dl = x.downloads
@@ -658,7 +695,7 @@ pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
         }
         body.push_str("</section>");
     }
-    page(&state, ui, &format!("{} · {}", g.name, state.cfg.name), &g.tagline, &body)
+    page(&state, ui, &format!("{} · {}", g.name, state.cfg.name), g.tagline.get(ui.lang), &body)
 }
 
 /// Minimal, safe Markdown for release notes: headings, bullet lists,
@@ -769,7 +806,7 @@ fn changelog_section(state: &AppState, ui: Ui, key: &str) -> String {
             r#"<div class="panel" style="margin-bottom:12px"><h3 style="margin:0">{}{}</h3><p class="muted" style="margin:2px 0 8px">{}{}</p>{}</div>"#,
             esc(if e.name.is_empty() { &e.version } else { &e.name }),
             if e.prerelease { format!(r#" <span class="badge warn">{}</span>"#, ui.t("web-preview")) } else { String::new() },
-            date(&e.published),
+            when(&e.published),
             if e.page.is_empty() { String::new() } else { format!(r#" · <a href="{}">{}</a>"#, esc(&e.page), ui.t("web-on-github")) },
             md(&e.notes)
         );
@@ -785,13 +822,17 @@ fn format_ms(ms: i64) -> String {
 
 pub async fn mod_page(State(state): State<AppState>, ui: Ui, Path((game, name)): Path<(String, String)>) -> Response {
     let (Ok(g), Ok(d)) = (state.game(&game), crate::modstore::detail_inner(&state, &game, &name, None)) else { return not_found(&state, ui) };
-    let cat =
-        g.mods.as_ref().and_then(|m| m.categories.iter().find(|c| c.id == d.summary.category)).map(|c| c.label.clone()).unwrap_or(d.summary.category.clone());
+    let cat = g
+        .mods
+        .as_ref()
+        .and_then(|m| m.categories.iter().find(|c| c.id == d.summary.category))
+        .map(|c| text_in(ui, &c.label))
+        .unwrap_or_else(|| esc(&d.summary.category));
     let mut body = format!(
         r#"<div class="game-head"><div><p class="muted" style="margin:0"><a href="/games/{gid}">{gname}</a> · {cat}</p><h1>{title}</h1><p class="muted" style="margin:0">{by}</p></div><div>{home}</div></div><section>"#,
         gid = esc(&game),
         gname = esc(&g.name),
-        cat = esc(&cat),
+        cat = cat,
         title = esc(&d.summary.title),
         by = ui
             .f("web-mod-by", &[("author", esc(&d.summary.author).into()), ("license", esc(&d.license).into()), ("count", (d.summary.downloads as i64).into())]),
@@ -938,6 +979,9 @@ mod tests {
     #[test]
     fn dates() {
         assert_eq!(unix_date(1_792_152_000), "2026-10-16");
+        assert_eq!(when("2026-12-24T16:44:09Z"), r#"<time class="local" datetime="2026-12-24T16:44:09Z">2026-12-24 16:44 UTC</time>"#);
+        assert_eq!(when("2026-12-24"), "2026-12-24");
+        assert_eq!(stats(&[(12, "games".into()), (0, "open rooms".into()), (3, "mods".into())]), "<div><b>12</b>games</div><div><b>3</b>mods</div>");
         assert_eq!(format_ms(83_456), "1:23.456");
     }
 }

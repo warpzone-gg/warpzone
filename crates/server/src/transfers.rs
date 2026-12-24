@@ -104,7 +104,7 @@ pub async fn put(State(state): State<AppState>, auth: Auth, Path(id): Path<Strin
         return Err(ApiError::bad(format!("{} needs no game files called {}", offer.game, offer.data)));
     }
     if offer.label.is_empty() {
-        offer.label = desc.data.iter().find(|d| d.id == offer.data).map(|d| d.label.clone()).unwrap_or_default();
+        offer.label = desc.data.iter().find(|d| d.id == offer.data).map(|d| d.label.to_string()).unwrap_or_default();
     }
     offer.id = id;
     offer.expires_in = TTL.as_secs();

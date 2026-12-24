@@ -140,13 +140,94 @@ pub fn card_badges(ui: Ui, g: &GameDescriptor) -> String {
     s + "</a>"
 }
 
-/// Every baseline feature with the game's verdict, for its page.
+/// What a visitor asks about a game, in this order, named in players' words
+/// (`web-chip-<key>`) on its page; the rest is only in the whole list.
+pub(crate) const ASKED: &[&str] = &[
+    "singleplayer",
+    "bots",
+    "local_players",
+    "local_modes",
+    "online_players",
+    "coop_campaign",
+    "archon",
+    "resilient",
+    "input",
+    "ladder",
+    "leaderboards",
+    "achievements",
+    "mods",
+    "replays",
+    "spectators",
+    "sync",
+    "offline",
+    "translations",
+];
+
+/// One feature in players' words: "Up to 12 on one screen", "Controls:
+/// keyboard, controller". `None` where it needs a number the line lacks.
+fn chip_text(ui: Ui, l: &Line) -> Option<String> {
+    let key = format!("web-chip-{}", l.feature.key);
+    match l.feature.key {
+        "local_players" | "online_players" => {
+            let n: f64 = l.detail.strip_prefix("up to ")?.parse().ok()?;
+            Some(ui.f(&key, &[("n", Arg::Number(n))]))
+        }
+        "input" | "local_modes" | "sync" if !l.detail.is_empty() => Some(format!("{}: {}", ui.t(&key), l.detail_in(ui.lang))),
+        "translations" if !l.detail.is_empty() => Some(format!("{}: {}", ui.t(&key), l.detail.to_uppercase())),
+        _ => Some(ui.t(&key)),
+    }
+}
+
+/// The few things a visitor asks, at a glance: what the game has as short
+/// words with their icon, what it has in part and what not yet in one line
+/// each; what does not apply or is not stated is left out. The sentence
+/// behind each shows on hover and on a tap (2026-12-24: the whole grid was
+/// too much).
+fn summary(ui: Ui, lines: &[Line]) -> String {
+    let asked = |st: Status| ASKED.iter().filter_map(move |k| lines.iter().find(|l| l.feature.key == *k && l.status == st));
+    let mut s = String::from(r#"<div class="chips">"#);
+    for l in asked(Status::Yes) {
+        let Some(t) = chip_text(ui, l) else { continue };
+        let _ = write!(
+            s,
+            r#"<span class="chip" tabindex="0" aria-description="{about}" data-about="{about}">{icon}{t}</span>"#,
+            about = esc(localized(l.feature.key, ui.lang).1),
+            icon = icon(l.feature.key, false),
+            t = esc(&t)
+        );
+    }
+    s.push_str("</div>");
+    let named = |st: Status| {
+        asked(st)
+            .map(|l| {
+                let t = chip_text(ui, l).filter(|_| st == Status::Partial).unwrap_or_else(|| localized(l.feature.key, ui.lang).0.to_string());
+                format!(r#"<span title="{}">{}</span>"#, esc(&tip(ui, l)), esc(&t))
+            })
+            .collect::<Vec<_>>()
+    };
+    for (st, key) in [(Status::Partial, "web-chips-partly"), (Status::No, "web-chips-not-yet")] {
+        let n = named(st);
+        if !n.is_empty() {
+            let _ = write!(s, r#"<p class="chipline"><b>{}</b> {}</p>"#, ui.t(key), n.join(" · "));
+        }
+    }
+    s
+}
+
+/// Every baseline feature with the game's verdict, for its page: the
+/// summary first, the whole list with reasons behind "All functions".
 pub fn game_section(ui: Ui, g: &GameDescriptor) -> String {
     let Some(_) = &g.features else {
         return format!(r#"<section id="features"><h2>{}</h2><p class="sub">{}</p></section>"#, ui.t("web-features"), ui.t("web-features-unstated"));
     };
     let lines = g.checklist();
-    let mut s = format!(r#"<section id="features"><h2>{}</h2><p class="sub">{}</p><div class="feats">"#, ui.t("web-features"), ui.t("web-features-sub"));
+    let mut s = format!(
+        r#"<section id="features"><h2>{}</h2>{}<details class="allfeat"><summary>{}</summary><p class="sub">{}</p><div class="feats">"#,
+        ui.t("web-features"),
+        summary(ui, &lines),
+        ui.t("web-chips-all"),
+        ui.t("web-features-sub")
+    );
     for f in BASELINE {
         let line = lines.iter().find(|l| l.feature.key == f.key);
         let (class, word) = match line.map(|l| l.status) {
@@ -177,7 +258,7 @@ pub fn game_section(ui: Ui, g: &GameDescriptor) -> String {
             note = if note.is_empty() { String::new() } else { format!(r#"<span class="note">{}</span>"#, esc(&note)) },
         );
     }
-    s + "</div></section>"
+    s + "</div></details></section>"
 }
 
 /// The baseline as a grid of icons with one sentence each.
@@ -865,5 +946,22 @@ mod tests {
         let none: GameDescriptor = toml::from_str("id = \"g\"\nname = \"G\"\ntagline = \"t\"\n[provenance]\nmethod = \"observation\"\nurl = \"https://example.org/demo/PROVENANCE.md\"\nlicence = \"MIT\"\n").unwrap();
         assert_eq!(card_badges(en, &none), "");
         assert!(game_section(en, &none).contains("has not stated"));
+    }
+
+    #[test]
+    fn the_summary_names_what_players_ask() {
+        let g: GameDescriptor = toml::from_str(
+            "id = \"g\"\nname = \"G\"\ntagline = \"t\"\n[features]\nsingleplayer = true\nlocal_players = 12\nonline_players = 8\nladder = false\nreplays = \"n/a\"\ninput = [\"keyboard\", \"controller\"]\narchon = true\n",
+        )
+        .unwrap();
+        let en = crate::locale::ENGLISH;
+        let page = game_section(en, &g);
+        let (top, all) = page.split_once("<details").unwrap();
+        assert!(top.contains(">Play alone</span>") && top.contains("Up to 12 on one screen") && top.contains(">Share one side</span>"), "{top}");
+        assert!(top.contains("data-about=\"Several players control the same faction or character.\""), "{top}");
+        assert!(top.contains("<b>Partly:</b> <span") && top.contains("Up to 8 online") && top.contains("Controls: keyboard, controller"), "{top}");
+        assert!(top.contains("<b>Not yet:</b>") && top.contains(">Ranked ladder<"), "{top}");
+        assert!(!top.contains("Replays") && !top.contains(">Yes<"), "n/a and the word Yes stay out of the summary: {top}");
+        assert!(all.contains("All functions") && all.contains(r#"class="feat na""#));
     }
 }

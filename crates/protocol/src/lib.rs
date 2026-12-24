@@ -15,6 +15,7 @@
 //! * [`federation`] — server descriptors, guest assertions and the signed
 //!   `known_servers.json` (servers working together).
 //! * [`replay`] — the `.wzreplay` container: framing and header.
+//! * [`text`] — descriptor texts in several languages.
 //!
 //! The crate is pure logic: no files, no sockets, no threads, no async. Where it
 //! handles a stream ([`replay`]) it does so through `std::io::Read` and `Write`.
@@ -28,6 +29,7 @@ pub mod mods;
 pub mod names;
 pub mod replay;
 pub mod sync;
+pub mod text;
 pub mod ticket;
 pub mod wire;
 

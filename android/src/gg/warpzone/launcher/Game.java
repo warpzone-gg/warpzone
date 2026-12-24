@@ -50,8 +50,36 @@ final class Game {
         return d.isNull(key) ? "" : d.optString(key, "");
     }
 
+    /**
+     * A descriptor text in the language shown now: the server sends the English
+     * text as `key` and every language as `key_i18n` (docs/descriptors.md#languages).
+     * Works on any object of the descriptor (a [[data]] entry, a ladder queue).
+     */
+    static String text(JSONObject o, String key) {
+        if (o == null || o.isNull(key) && !o.has(key + "_i18n")) return "";
+        String plain = o.optString(key, "");
+        JSONObject m = o.optJSONObject(key + "_i18n");
+        if (m == null) return plain;
+        String lang = Tr.language();
+        String t = m.optString(lang, "");
+        if (!t.isEmpty()) return t;
+        // Its language (`de` for `de-AT`); Chinese scripts do not stand in for each other.
+        String base = lang.split("-")[0];
+        if (!base.equals("zh")) {
+            for (java.util.Iterator<String> it = m.keys(); it.hasNext(); ) {
+                String k = it.next();
+                if (k.split("-")[0].equalsIgnoreCase(base) && !m.optString(k, "").isEmpty()) return m.optString(k);
+            }
+        }
+        return m.optString("en", plain);
+    }
+
+    String localText(String key) {
+        return text(d, key);
+    }
+
     String tagline() {
-        return d.optString("tagline", "");
+        return text(d, "tagline");
     }
 
     int accent() {

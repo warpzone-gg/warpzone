@@ -114,8 +114,8 @@ fn fetch_missing(api: &Api, scans: &[DataScan], progress: &mut dyn FnMut(&str, u
     let mut errors = Vec::new();
     for s in scans.iter().filter(|s| s.needs_fetch()) {
         let total = s.req.fetch.first().map(|f| f.size).unwrap_or(0);
-        if let Err(e) = gamedata::fetch(api, &s.req, &mut |done| progress(&s.req.label, done, total)) {
-            errors.push(tr!("lc-download-failed", what = s.req.label, error = e.to_string()));
+        if let Err(e) = gamedata::fetch(api, &s.req, &mut |done| progress(crate::tr::text(&s.req.label), done, total)) {
+            errors.push(tr!("lc-download-failed", what = crate::tr::text(&s.req.label), error = e.to_string()));
         }
     }
     errors
@@ -1222,7 +1222,7 @@ impl App {
                         continue;
                     }
                     if let Some(p) = chosen {
-                        handed.push((req.label.clone(), gamedata::hand_over(req, p, Some(&inst.dir)).map(|_| ()).map_err(|e| e.to_string())));
+                        handed.push((crate::tr::text(&req.label).to_string(), gamedata::hand_over(req, p, Some(&inst.dir)).map(|_| ()).map_err(|e| e.to_string())));
                     }
                 }
             }
@@ -1712,7 +1712,7 @@ impl App {
                     if !gamedata::present(req, Some(&inst.dir))
                         && let Err(e) = gamedata::hand_over(req, found, Some(&inst.dir))
                     {
-                        log::warn!("{}: {e}", req.label);
+                        log::warn!("{}: {e}", req.label.en());
                     }
                 }
             }
@@ -3907,7 +3907,7 @@ impl App {
                     if let Some(p) = &g.desc.plays {
                         ui.label(RichText::new(tr!("lc-plays", what = p)).color(MUTED).size(13.5));
                     }
-                    ui.label(RichText::new(&g.desc.tagline).color(MUTED));
+                    ui.label(RichText::new(crate::tr::text(&g.desc.tagline)).color(MUTED));
                     ui.horizontal_wrapped(|ui| {
                         if let Some(s) = &g.desc.status {
                             badge(ui, s, WARN);
@@ -4058,7 +4058,7 @@ impl App {
                 for (si, s) in scans.iter().enumerate() {
                     card(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(&s.req.label).strong());
+                            ui.label(RichText::new(crate::tr::text(&s.req.label)).strong());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if s.present {
                                     ui.label(RichText::new(t("lc-data-in-place")).color(OK));
@@ -4074,7 +4074,7 @@ impl App {
                             });
                         });
                         if let Some(d) = &s.req.description {
-                            ui.label(RichText::new(d).color(MUTED).size(13.5));
+                            ui.label(RichText::new(crate::tr::text(d)).color(MUTED).size(13.5));
                         }
                         for (f, c) in &s.found {
                             ui.horizontal(|ui| {
@@ -4176,10 +4176,10 @@ impl App {
             }
             if !g.desc.description.is_empty() {
                 ui.add_space(8.0);
-                ui.label(&g.desc.description);
+                ui.label(crate::tr::text(&g.desc.description));
             }
             if let Some(r) = &g.desc.requires {
-                ui.label(RichText::new(tr!("lc-needs", what = r)).color(MUTED).size(13.5));
+                ui.label(RichText::new(tr!("lc-needs", what = crate::tr::text(r))).color(MUTED).size(13.5));
             }
             if g.desc.features.is_some() {
                 ui.add_space(10.0);
@@ -4203,7 +4203,7 @@ impl App {
                             if seen.as_deref().is_some_and(|s| s != e.version) && g.installed.as_ref().is_some_and(|i| i.version == e.version) {
                                 badge(ui, &t("lc-badge-new"), ACCENT2);
                             }
-                            ui.label(RichText::new(e.published.get(..10).unwrap_or("")).color(MUTED).size(13.0));
+                            ui.label(RichText::new(crate::tr::date_time(&e.published)).color(MUTED).size(13.0));
                         });
                         release_notes(ui, &e.notes, 16);
                     });
@@ -4558,7 +4558,7 @@ impl App {
         let mut load: Option<(String, String)> = if std::mem::take(&mut self.refresh) { self.ladder_pick.clone() } else { None };
         // The page opens on a queue (installed games first), never on an empty screen.
         let mut queues: Vec<(usize, String, String)> =
-            self.games.iter().enumerate().flat_map(|(i, g)| g.desc.ladder.iter().map(move |q| (i, q.id.clone(), q.title.clone()))).collect();
+            self.games.iter().enumerate().flat_map(|(i, g)| g.desc.ladder.iter().map(move |q| (i, q.id.clone(), crate::tr::text(&q.title).to_string()))).collect();
         queues.sort_by_key(|(i, _, _)| self.games[*i].installed.is_none());
         if self.ladder_pick.is_none()
             && load.is_none()
@@ -4652,7 +4652,7 @@ impl App {
                         .games
                         .iter()
                         .find(|g| g.desc.id == gid)
-                        .and_then(|g| g.desc.ladder.iter().find(|q| q.id == qid).map(|q| format!("{} · {}", g.desc.name, q.title)))
+                        .and_then(|g| g.desc.ladder.iter().find(|q| q.id == qid).map(|q| format!("{} · {}", g.desc.name, crate::tr::text(&q.title))))
                         .unwrap_or_default();
                     if primary_button(ui, &format!("{}  ({qname})", t("lc-ladder-find")), false).clicked() {
                         let mut cfg = warpzone_core::client::Config::new(&gid, &inst.version);

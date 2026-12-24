@@ -66,20 +66,7 @@ pub struct Summary {
 /// A descriptor's text in the first of `order` it has: the tag, its language
 /// (`de` for `de-AT`), English, or whatever there is.
 pub fn localized<'a>(texts: &'a BTreeMap<String, String>, order: &[String]) -> &'a str {
-    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
-    for tag in order {
-        if let Some((_, v)) = texts.iter().find(|(k, _)| same(k, tag)) {
-            return v;
-        }
-        // Chinese scripts do not stand in for each other.
-        let lang = tag.split('-').next().unwrap_or(tag);
-        if !same(lang, "zh")
-            && let Some((_, v)) = texts.iter().find(|(k, _)| same(k.split('-').next().unwrap_or(k), lang))
-        {
-            return v;
-        }
-    }
-    texts.get("en").or_else(|| texts.values().next()).map(String::as_str).unwrap_or("")
+    warpzone_protocol::text::pick(texts, order).1
 }
 
 /// The achievements of `desc` for one account. `server` is `None` when the server

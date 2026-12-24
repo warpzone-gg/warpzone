@@ -45,14 +45,46 @@ the original game: `name = "Open Castle"` with
 `plays = "Castle Builder II Gold Edition"` shows as *Open Castle*, "Engine for
 Castle Builder II Gold Edition game files".
 
+## Languages
+
+Every text players read on the game's page can come in several languages
+(0.3.87): `tagline`, `description`, `requires`, `[[data]]` `label` and
+`description`, `[rooms] display` `label`, `[[ladder]]` and `[[leaderboards]]`
+`title`, `[mods] categories` `label` and `description`. Such a text is a
+plain string (English) or a map of [language tags](https://www.rfc-editor.org/info/bcp47)
+to strings, with `en` required, as achievements already have for `name` and
+`description`:
+
+```toml
+tagline = { en = "Settle, trade, conquer", de = "Siedeln, handeln, erobern" }
+description = { en = """
+First paragraph.
+
+Second paragraph.""", de = """
+Erster Absatz.
+
+Zweiter Absatz.""" }
+
+[[data]]
+id = "files"
+label = { en = "Your game files", de = "Deine Spieldateien", zh-Hans = "你的游戏文件" }
+```
+
+The website, the launcher (desktop and Android) and link previews show the
+visitor's language (the tag, or its language: `de` serves `de-AT`; Chinese
+scripts never stand in for each other), else English, and mark English text
+on a page in another language with `lang`. The languages the website and the
+launcher have are `en`, `de`, `fr`, `es`, `zh-Hans` and `ru`; other tags are
+kept and served. On the API, see [`GET /games`](api.md#games-and-releases).
+
 ## Top level
 
 | Key | Type | Meaning |
 |---|---|---|
 | `id` | string | stable id, = file name |
 | `name` | string | display name |
-| `tagline` | string | one line for tiles and cards |
-| `description` | string | paragraphs (blank line between) for the game page |
+| `tagline` | [text](#languages) | one line for tiles and cards |
+| `description` | [text](#languages) | paragraphs (blank line between) for the game page |
 | `homepage` | URL | project page |
 | `art` | URL | banner image for the website card (else a generated gradient) |
 | `accent` | `#rrggbb` | accent colour of cards and generated artwork |
@@ -63,7 +95,7 @@ Castle Builder II Gold Edition game files".
 | `local_players` | number | players on one machine with controllers — the controller icon in the library and on the website (the [`[features]`](#features) checklist has its own `local_players`) |
 | `third_party` | bool | not made by this project |
 | `status` | string | badge such as `preview`, `in development` |
-| `requires` | string | what players must bring, shown before installing |
+| `requires` | [text](#languages) | what players must bring, shown before installing |
 | `plays` | string | the game whose files this engine plays, when it is not that game itself (`"The Settlers II Gold Edition"`): shown under the name in the launcher and on the website as "Engine for … game files". Up to 120 characters; servers leave it out for clients before 0.3.83 |
 | `hidden` | bool | not listed (still served by id) |
 | `season` | `monthly` \| `quarterly` \| `yearly` | ladder season length (default quarterly) |
@@ -303,7 +335,12 @@ converts the data; the launcher only finds it.
 Which of the [recommended features](warpzone-game.md) the game supports
 **today**. The launcher draws an icon on the game's tile for every feature
 marked unsupported, the website shows the same icons on the game's card and
-the whole list on its page — so players see at a glance what is missing.
+on its page a summary in players' words (0.3.87): what the game has of what
+a visitor asks (alone, computer players, "up to 12 on one screen", "up to 64
+online", controls, ranked matches, mods, replays, languages, …) as short
+words with their icon, the sentence behind each on hover or a tap; what it
+has in part and what not yet in one line each; what does not apply or is not
+stated is left out. The whole list with reasons is behind *All functions*.
 Fill it in honestly and keep it current as the game grows.
 
 ```toml

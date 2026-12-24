@@ -409,11 +409,18 @@ impl Api {
     // ------------------------------------------------------------ catalog
 
     pub fn games(&self) -> Result<Vec<GameDescriptor>> {
-        self.get_public("/games")
+        self.descriptors("/games")
     }
 
     pub fn game(&self, id: &str) -> Result<GameDescriptor> {
-        self.get_public(&format!("/games/{}", qs(id)))
+        self.descriptors(&format!("/games/{}", qs(id)))
+    }
+
+    /// Descriptors with their texts' languages put back from the `_i18n` maps.
+    fn descriptors<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T> {
+        let mut v: serde_json::Value = self.get_public(path)?;
+        warpzone_protocol::text::from_wire(&mut v);
+        serde_json::from_value(v).map_err(|e| Error::Other(format!("bad response: {e}")))
     }
 
     /// `id = "launcher"` for the launcher itself.

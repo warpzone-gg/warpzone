@@ -285,7 +285,7 @@ final class TransferSend {
         int all = files.size();
         List<Entry> wanted = new ArrayList<>();
         for (Entry e : files) if (copies(d, e.rel)) wanted.add(e);
-        if (wanted.isEmpty()) throw new IOException(Tr.f("none of the {0} files in {1} is one {2} needs", all, dir, d == null ? Tr.t("the game") : d.optString("label")));
+        if (wanted.isEmpty()) throw new IOException(Tr.f("none of the {0} files in {1} is one {2} needs", all, dir, d == null ? Tr.t("the game") : Game.text(d, "label")));
         return pack(ctx, dir, wanted, p);
     }
 

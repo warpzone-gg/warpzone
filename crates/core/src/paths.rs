@@ -8,7 +8,12 @@
 //! | Windows | `%APPDATA%\warpzone` |
 //! | macOS | `~/Library/Application Support/warpzone` |
 //!
-//! `WARPZONE_HOME` overrides it (tests, portable installs).
+//! `WARPZONE_HOME` overrides it (tests). A folder `portable` beside the
+//! program comes next: then everything lives in there (2026-12-24: a launcher
+//! that runs from a stick or another drive letter), for the launcher and any
+//! game alike. The launcher hands it on to what it starts ([`portable`]), so
+//! the games it installs there use it too. Nothing in here stores an absolute
+//! path, so the folder can move.
 //!
 //! ```text
 //! <home>/identity.key            device key (hex seed, mode 0600)
@@ -26,6 +31,16 @@ pub fn home() -> PathBuf {
     if let Some(h) = std::env::var_os("WARPZONE_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(h);
     }
+    let default = default_home();
+    // A game the launcher installed is never portable by accident of a
+    // `portable` folder in its own files.
+    if let Some(p) = portable().filter(|p| !p.starts_with(&default)) {
+        return p;
+    }
+    default
+}
+
+fn default_home() -> PathBuf {
     #[cfg(windows)]
     {
         if let Some(a) = std::env::var_os("APPDATA") {
@@ -45,6 +60,17 @@ pub fn home() -> PathBuf {
         return PathBuf::from(h).join(".local/share/warpzone");
     }
     PathBuf::from(".warpzone")
+}
+
+/// The folder `portable` beside the running program, when there is one.
+pub fn portable() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    portable_beside(&exe)
+}
+
+fn portable_beside(exe: &std::path::Path) -> Option<PathBuf> {
+    let p = exe.parent()?.join("portable");
+    p.is_dir().then_some(p)
 }
 
 pub fn identity_file() -> PathBuf {
@@ -85,5 +111,17 @@ pub fn write_atomic(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> 
             }
             r => return r,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_portable_folder_beside_the_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("warpzone.exe");
+        assert_eq!(super::portable_beside(&exe), None);
+        std::fs::create_dir(dir.path().join("portable")).unwrap();
+        assert_eq!(super::portable_beside(&exe), Some(dir.path().join("portable")));
     }
 }

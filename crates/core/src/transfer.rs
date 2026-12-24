@@ -269,7 +269,7 @@ impl Sender {
             id: id.clone(),
             game: game.to_string(),
             data: req.id.clone(),
-            label: req.label.clone(),
+            label: req.label.en().to_string(),
             name: prepared.name.clone(),
             kind: prepared.kind.to_string(),
             size: prepared.size,

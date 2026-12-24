@@ -124,6 +124,7 @@ async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
             "achievements",
             "replays",
             "rules_lists",
+            "texts_i18n",
         ]
         .into_iter()
         .chain(s.cfg.catalog.is_some().then_some("catalog"))
@@ -146,16 +147,25 @@ async fn endpoints(State(s): State<AppState>) -> Json<Endpoints> {
     Json(Endpoints { api: access::base(&s), udp: udp_public(&s.cfg) })
 }
 
-async fn games(State(s): State<AppState>, headers: HeaderMap) -> Json<serde_json::Value> {
+/// `?lang=`: the texts of a descriptor in that language (English where it
+/// has none); the maps of every language come beside them either way.
+#[derive(serde::Deserialize)]
+struct LangQuery {
+    lang: Option<String>,
+}
+
+async fn games(State(s): State<AppState>, headers: HeaderMap, Query(q): Query<LangQuery>) -> Json<serde_json::Value> {
     s.reload_games();
     let mut v = serde_json::to_value(s.listed_games()).expect("serialisable");
     tiles::annotate(&s.cfg.games_dir, &mut v);
+    warpzone_protocol::text::to_wire(&mut v, q.lang.as_deref());
     Json(for_client(&headers, v))
 }
 
-async fn game(State(s): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+async fn game(State(s): State<AppState>, Path(id): Path<String>, headers: HeaderMap, Query(q): Query<LangQuery>) -> ApiResult<serde_json::Value> {
     let mut v = serde_json::to_value(s.game(&id)?).expect("serialisable");
     tiles::annotate(&s.cfg.games_dir, &mut v);
+    warpzone_protocol::text::to_wire(&mut v, q.lang.as_deref());
     Ok(Json(for_client(&headers, v)))
 }
 
@@ -195,7 +205,11 @@ fn for_client(headers: &HeaderMap, mut v: serde_json::Value) -> serde_json::Valu
     // data.fetch and steamgriddb; 0.1.12 features (whose own keys are open-ended
     // from then on); 0.2.1 provenance and achievements; 0.3.1 install.hosted;
     // 0.3.6 data.android_zip; 0.3.7 tile; 0.3.28 data.copy; 0.3.35
-    // achievements.scope; 0.3.83 plays.
+    // achievements.scope; 0.3.83 plays; 0.3.87 the `<text>_i18n` maps.
+    if !before(3, 87) {
+        return v;
+    }
+    warpzone_protocol::text::strip(&mut v);
     if !before(3, 83) {
         return v;
     }
@@ -693,6 +707,10 @@ mod tests {
         let plays = serde_json::json!({ "id": "g", "plays": "Some Game" });
         assert_eq!(for_client(&ua("warpzone-core/0.3.82"), plays.clone()), serde_json::json!({ "id": "g" }));
         assert_eq!(for_client(&ua("warpzone-core/0.3.83"), plays.clone()), plays);
+        // Texts in several languages arrived with 0.3.87; the plain field stays.
+        let texts = serde_json::json!({ "id": "g", "tagline": "A game", "tagline_i18n": { "en": "A game", "de": "Ein Spiel" }, "data": [{ "label": "L", "label_i18n": { "en": "L" } }] });
+        assert_eq!(for_client(&ua("warpzone-core/0.3.86"), texts.clone()), serde_json::json!({ "id": "g", "tagline": "A game", "data": [{ "label": "L" }] }));
+        assert_eq!(for_client(&ua("warpzone-core/0.3.87"), texts.clone()), texts);
     }
 
     #[test]

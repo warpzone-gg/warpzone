@@ -42,6 +42,7 @@ pub mod identity;
 pub mod install;
 pub mod lan;
 pub mod launch;
+pub mod localtime;
 mod lockfile;
 pub mod modstore;
 pub mod natsim;

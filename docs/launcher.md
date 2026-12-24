@@ -62,6 +62,21 @@ Steam's variables) still goes to the running launcher.
 `%APPDATA%\warpzone` on Windows, `~/Library/Application Support/warpzone`
 on macOS; `WARPZONE_HOME` overrides it.
 
+**Portable** (0.3.87): a folder named `portable` beside the launcher's
+program (`warpzone.exe`, `warpzone`) makes it `<data>`: settings, accounts,
+mods and installed games stay in there, and nothing in it is an absolute
+path, so the folder works from a USB stick or under another drive letter.
+Unpack the Windows ZIP, make the folder, start. The launcher hands it on to
+the games it starts (`WARPZONE_HOME`), and every program built on
+warpzone-core follows the same rule on its own: a game with a `portable`
+folder beside it (outside the normal `<data>`) keeps its Warpzone data
+there. Shortcuts the launcher makes (Steam, the desktop entry) name the
+program where it is now.
+
+Release lists (*What's new* on a game's page, desktop and Android) show the
+date with the time of day in the player's own time zone (0.3.87), as the
+website does: some games publish several versions a day.
+
 ## macOS
 
 `warpzone-launcher-<version>-macos-universal.tar.gz` holds

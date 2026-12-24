@@ -1569,7 +1569,7 @@ public class MainActivity extends Activity {
         if (!TransferSend.canReadShared(this)) {
             new AlertDialog.Builder(this).setTitle(Tr.t("Find the game files?"))
                     .setMessage(Tr.f("Warpzone can look for {0} on this device by itself, now and for every game, if you allow it access to the files here (once). It only reads them to send them to your devices.",
-                            d.optString("label", Tr.t("the game files"))))
+                            (Game.text(d, "label").isEmpty() ? Tr.t("the game files") : Game.text(d, "label"))))
                     .setPositiveButton(Tr.t("Allow"), (x, y) -> askStorage(g, d))
                     .setNeutralButton(Tr.t("Choose them myself"), (x, y) -> askByPicker(g, d))
                     .setNegativeButton(Tr.t("Cancel"), null).show();
@@ -1621,11 +1621,11 @@ public class MainActivity extends Activity {
 
     private void askByPicker(final Game g, final JSONObject d) {
         if (TransferSend.wantsFolder(d)) {
-            toast(Tr.f("Choose the folder of {0}", d.optString("label", Tr.t("the game files"))));
+            toast(Tr.f("Choose the folder of {0}", (Game.text(d, "label").isEmpty() ? Tr.t("the game files") : Game.text(d, "label"))));
             pick(g, d, true);
             return;
         }
-        new AlertDialog.Builder(this).setTitle(Tr.f("Send {0}", d.optString("label", Tr.t("the game files"))))
+        new AlertDialog.Builder(this).setTitle(Tr.f("Send {0}", (Game.text(d, "label").isEmpty() ? Tr.t("the game files") : Game.text(d, "label"))))
                 .setMessage(Tr.f("Choose the files on this device; your other devices with Warpzone (same network) can then get them. Pick what {0} wants on a computer: a single file, or the whole folder.", g.name))
                 .setPositiveButton(Tr.t("A folder"), (x, y) -> pick(g, d, true))
                 .setNeutralButton(Tr.t("A file"), (x, y) -> pick(g, d, false))
@@ -1687,7 +1687,7 @@ public class MainActivity extends Activity {
         if (old != null) old.stop();
         preparing.put(rk, uri == null ? Tr.t("Looking for the files…") : Tr.t("Reading the files…"));
         render();
-        final String label = d.optString("label");
+        final String label = Game.text(d, "label");
         new Thread(() -> {
             TransferSend.Prepared p = null;
             String err = null;
@@ -1946,8 +1946,8 @@ public class MainActivity extends Activity {
             if (d == null) continue;
             if (i == 0) colL.addView(Ui.section(Tr.t("Your game files")), Ui.fill());
             LinearLayout c = Ui.card();
-            c.addView(Ui.text(d.optString("label"), 16, Ui.TEXT), Ui.fill());
-            String about = d.isNull("description") ? "" : d.optString("description");
+            c.addView(Ui.text(Game.text(d, "label"), 16, Ui.TEXT), Ui.fill());
+            String about = Game.text(d, "description");
             if (!about.isEmpty()) Ui.add(c, Ui.text(about, 13, Ui.MUTED), Ui.fill(), 0, 8);
             Ui.add(c, Ui.text(Tr.t("On Android the game itself asks for them on its first start."), 13, Ui.DIM), Ui.fill(), 0, 8);
             final String rk = g.id + "/" + d.optString("id");
@@ -2007,12 +2007,12 @@ public class MainActivity extends Activity {
             Ui.add(colL, c, Ui.fill(), 0, 10);
         }
 
-        String desc = g.d.optString("description", "");
+        String desc = g.localText("description");
         if (!desc.isEmpty()) {
             colR.addView(Ui.section(Tr.t("About")), Ui.fill());
             Ui.add(colR, Ui.text(desc, 15, 0xffc8c8dc), Ui.fill(), 0, 8);
         }
-        String req = g.text("requires");
+        String req = g.localText("requires");
         if (!req.isEmpty()) Ui.add(colR, Ui.text(Tr.f("Needs: {0}", req), 13, Ui.MUTED), Ui.fill(), 0, 8);
         featureList(split ? colL : colR, g, split);
         final String home = g.text("homepage");
@@ -2029,7 +2029,7 @@ public class MainActivity extends Activity {
                 String title = e.optString("name");
                 if (title.isEmpty()) title = e.optString("version");
                 top.addView(Ui.text(title, 15, Ui.TEXT), Ui.weight(1));
-                top.addView(Ui.text(e.optString("published").split("T")[0], 12, Ui.DIM), Ui.wrap());
+                top.addView(Ui.text(Util.dateTime(e.optString("published")), 12, Ui.DIM), Ui.wrap());
                 c.addView(top, Ui.fill());
                 CharSequence notes = Util.rich(e.optString("notes"));
                 if (notes.length() > 900) notes = new android.text.SpannableStringBuilder(notes.subSequence(0, 900)).append("…");
@@ -2150,7 +2150,7 @@ public class MainActivity extends Activity {
             JSONObject f = disp.optJSONObject(i);
             if (f == null) continue;
             String v = meta.optString(f.optString("key"), "");
-            if (!v.isEmpty()) shownMeta.add(f.optString("label") + ": " + v);
+            if (!v.isEmpty()) shownMeta.add(Game.text(f, "label") + ": " + v);
         }
         if (!shownMeta.isEmpty()) left.addView(Ui.text(TextUtils.join(" · ", shownMeta), 13, Ui.DIM), Ui.fill());
         top.addView(left, Ui.weight(1));

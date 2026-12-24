@@ -19,7 +19,7 @@ are the contract; this page summarises them.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/info` | `ServerInfo`: name, version, `server_key` (verifies tickets), `public_url`, `udp` endpoints, `features` (`rooms`, `relay`, `ladder`, `leaderboards`, `mods`, `feedback`, `sync`, `local_players`, `local_players_update`, `friends`, `presence`, `party`, `spectators`, `achievements`, `replays`, `rules_lists`: rules numbers as lists, `rules` in heartbeats, the room's rules in a refused join), limits; `beta` (0.3.77) on a server with [public games and a private beta](self-hosting.md#public-games-and-a-private-beta): whether this request holds the beta key |
+| GET | `/info` | `ServerInfo`: name, version, `server_key` (verifies tickets), `public_url`, `udp` endpoints, `features` (`rooms`, `relay`, `ladder`, `leaderboards`, `mods`, `feedback`, `sync`, `local_players`, `local_players_update`, `friends`, `presence`, `party`, `spectators`, `achievements`, `replays`, `rules_lists`: rules numbers as lists, `rules` in heartbeats, the room's rules in a refused join; `texts_i18n`: descriptor texts with `_i18n` maps and `?lang=`), limits; `beta` (0.3.77) on a server with [public games and a private beta](self-hosting.md#public-games-and-a-private-beta): whether this request holds the beta key |
 | GET | `/renames` | games that got a new id, old → new (`game_renames`), for launchers to move local saves and replays; only those this request may see |
 | GET | `/stats` | rooms, players in rooms, relay channels and bytes, STUN requests, uptime |
 | GET | `/endpoints.json` *(no `/api/v1` prefix)* | `{"api", "udp": [...]}` |
@@ -64,8 +64,8 @@ client library does this transparently). Limit: `logins_per_ip_per_minute`.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/games` | every non-hidden [descriptor](descriptors.md) as JSON |
-| GET | `/games/{game}` | one descriptor |
+| GET | `/games` | every non-hidden [descriptor](descriptors.md) as JSON; `?lang=` see below |
+| GET | `/games/{game}` | one descriptor; `?lang=` see below |
 | GET | `/catalog` | where the games come from: `{"catalog": null \| {source, commit, checked, updated, error, games, rejected: {file: reason}, files: [{source, game, error}]}, "origin": {game: "local" \| "file" \| "catalog"}}` ([`[catalog]`](self-hosting.md#configuration)) |
 | GET | `/games/{game}/release` | `ReleaseInfo`: newest release, assets per platform (`linux`, `windows`, `deck`, `portmaster`), notes, checksum file URL. `{game}` = `launcher` for the launcher |
 | GET | `/games/{game}/achievements/{id}/icon` | an achievement's icon as `wz publish` uploaded it (PNG or JPEG), `404` without one. Launchers from 0.3.53 fetch it when a relative `icon` is not in the install folder |
@@ -87,6 +87,18 @@ are empty, and every asset states its `sha256`. Descriptors carry
 `warpzone-core/<version>` decides; older clients, which reject unknown keys, get
 descriptors without them). Clients before 0.3.1 get a hosted game without its
 `install`.
+
+A descriptor's [texts in several languages](descriptors.md#languages)
+(0.3.87) keep their plain field as the English text, for clients that know
+no maps, and carry every language beside it as `<field>_i18n`:
+`"tagline": "Settle, trade, conquer", "tagline_i18n": {"en": "…", "de": "…"}`
+(also `description`, `requires`, and `label`, `description`, `title` in
+`data`, `rooms.display`, `ladder`, `leaderboards`, `mods.categories`). Only
+texts that have more than English get a map. `?lang=de` puts that language
+(else English) into the plain fields; the maps stay. Clients before 0.3.87
+(`User-Agent: warpzone-core/<version>`) get no `_i18n` keys, which they
+would refuse. `warpzone_protocol::text::from_wire` turns the answer back
+into descriptors.
 
 ### Publishing hosted releases
 

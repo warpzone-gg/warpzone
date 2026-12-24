@@ -296,7 +296,12 @@ mod tests {
         for k in &used {
             assert!(en.contains_key(k), "{k} is not in en.ftl");
         }
-        let unused: Vec<&String> = en.keys().filter(|k| !used.contains(*k) && !k.starts_with("web-word-")).collect();
+        // The summary's words are named by feature key.
+        for k in crate::site::ASKED {
+            assert!(en.contains_key(&format!("web-chip-{k}")), "web-chip-{k} is not in en.ftl");
+        }
+        let chip = |k: &str| k.strip_prefix("web-chip-").is_some_and(|f| crate::site::ASKED.contains(&f));
+        let unused: Vec<&String> = en.keys().filter(|k| !used.contains(*k) && !k.starts_with("web-word-") && !chip(k)).collect();
         assert!(unused.is_empty(), "{unused:?}");
     }
 

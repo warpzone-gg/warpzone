@@ -10,17 +10,20 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub use crate::text::Text;
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct GameDescriptor {
     /// Stable id, also the file name (`my-game`).
     pub id: String,
     pub name: String,
-    /// One line for cards.
-    pub tagline: String,
+    /// One line for cards. Every text of a descriptor is a string (English)
+    /// or a map of languages ([`Text`]).
+    pub tagline: Text,
     /// A paragraph for the game page (plain text).
     #[serde(default)]
-    pub description: String,
+    pub description: Text,
     /// Project page (source repository).
     #[serde(default)]
     pub homepage: Option<String>,
@@ -42,7 +45,7 @@ pub struct GameDescriptor {
     /// What the player must bring (original game data, ROM, ...). Shown before
     /// installing.
     #[serde(default)]
-    pub requires: Option<String>,
+    pub requires: Option<Text>,
     /// The game whose files this engine plays, when the engine is not that
     /// game itself (`The Settlers II Gold Edition`): shown under the name, so
     /// a listing never reads as the original game. `name` stays the engine's.
@@ -202,9 +205,9 @@ pub struct SteamShortcut {
 #[serde(deny_unknown_fields)]
 pub struct DataRequirement {
     pub id: String,
-    pub label: String,
+    pub label: Text,
     #[serde(default)]
-    pub description: Option<String>,
+    pub description: Option<Text>,
     /// What identifies a usable source, case-insensitive globs. A plain name
     /// matches a file (`DIABDAT.MPQ`, `setup_the_settlers_2_gold_*.exe`); a
     /// pattern with `/` matches a directory containing that path
@@ -478,7 +481,7 @@ pub struct Preset {
 #[serde(deny_unknown_fields)]
 pub struct DisplayField {
     pub key: String,
-    pub label: String,
+    pub label: Text,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -518,16 +521,16 @@ fn default_mod_install() -> String {
 #[serde(deny_unknown_fields)]
 pub struct Category {
     pub id: String,
-    pub label: String,
+    pub label: Text,
     #[serde(default)]
-    pub description: Option<String>,
+    pub description: Option<Text>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LadderQueue {
     pub id: String,
-    pub title: String,
+    pub title: Text,
     /// Number of teams per match (2 for 1v1 and 2v2, N for free-for-all).
     pub teams: u32,
     /// Players per team.
@@ -543,7 +546,7 @@ fn one() -> u32 {
 #[serde(deny_unknown_fields)]
 pub struct Leaderboard {
     pub id: String,
-    pub title: String,
+    pub title: Text,
     /// `time` (milliseconds, lower wins), `score` (higher wins) or `count`
     /// (a plain number, lower wins: moves, attempts).
     pub kind: String,
@@ -716,8 +719,35 @@ impl GameDescriptor {
         if let Some(f) = &self.features {
             f.validate().map_err(|e| DescriptorError::Invalid(format!("{}: {e}", self.id)))?;
         }
+        if let Some(e) = self.texts().into_iter().find_map(|(field, t)| crate::text::check(&field, t)) {
+            return bad(e);
+        }
         self.validate_provenance().map_err(|e| DescriptorError::Invalid(format!("{}: {e}", self.id)))?;
         self.validate_achievements().map_err(|e| DescriptorError::Invalid(format!("{}: {e}", self.id)))
+    }
+
+    /// Every text that can come in several languages, with where it is.
+    pub fn texts(&self) -> Vec<(String, &Text)> {
+        let mut v: Vec<(String, &Text)> = vec![("tagline".into(), &self.tagline), ("description".into(), &self.description)];
+        v.extend(self.requires.iter().map(|t| ("requires".into(), t)));
+        for d in &self.data {
+            v.push((format!("data {}: label", d.id), &d.label));
+            v.extend(d.description.iter().map(|t| (format!("data {}: description", d.id), t)));
+        }
+        for f in self.rooms.iter().flat_map(|r| &r.display) {
+            v.push((format!("rooms.display {}: label", f.key), &f.label));
+        }
+        for q in &self.ladder {
+            v.push((format!("ladder {}: title", q.id), &q.title));
+        }
+        for b in &self.leaderboards {
+            v.push((format!("leaderboard {}: title", b.id), &b.title));
+        }
+        for c in self.mods.iter().flat_map(|m| &m.categories) {
+            v.push((format!("mods category {}: label", c.id), &c.label));
+            v.extend(c.description.iter().map(|t| (format!("mods category {}: description", c.id), t)));
+        }
+        v
     }
 
     fn validate_provenance(&self) -> Result<(), String> {
@@ -948,6 +978,23 @@ mod tests {
             "[[data]]\nid = \"rom\"\nlabel = \"ROM\"\nfiles = [\"x.bin\"]\nfetch = [{ label = \"x\", url = \"https://e.org/x\", file = \"x\", size = 1, sha256 = \"00\", license = \"free\" }]",
         );
         assert!(check(&fetch).unwrap_err().contains("never downloads the original"));
+    }
+
+    #[test]
+    fn texts_come_in_languages() {
+        let src = "id = \"demo\"\nname = \"Demo\"\ntagline = { en = \"A demo\", de = \"Eine Demo\" }\ndescription = \"\"\"Plain\nEnglish\"\"\"\n[[data]]\nid = \"files\"\nlabel = { en = \"Files\", zh-Hans = \"文件\" }\nfiles = [\"x\"]\n[[ladder]]\nid = \"duel\"\ntitle = { en = \"Duel\", fr = \"Duel\" }\nteams = 2\n";
+        let d: GameDescriptor = toml::from_str(src).unwrap();
+        d.validate().unwrap();
+        assert_eq!((d.tagline.get("de"), d.tagline.get("ru"), &*d.description), ("Eine Demo", "A demo", "Plain\nEnglish"));
+        assert_eq!((d.data[0].label.get("zh-Hans"), d.data[0].label.get("zh-Hant")), ("文件", "Files"));
+        // English only stays a plain string for everybody.
+        let json = serde_json::to_value(&d).unwrap();
+        assert_eq!((&json["description"], &json["tagline"]["de"]), (&serde_json::json!("Plain\nEnglish"), &serde_json::json!("Eine Demo")));
+        let no_en: GameDescriptor = toml::from_str(&src.replace("en = \"A demo\", ", "")).unwrap();
+        assert!(no_en.validate().unwrap_err().to_string().contains("tagline needs en"));
+        let bad_tag: GameDescriptor = toml::from_str(&src.replace("fr = ", "\"not a tag!\" = ")).unwrap();
+        assert!(bad_tag.validate().unwrap_err().to_string().contains("is not a language tag"));
+        assert!(toml::from_str::<GameDescriptor>(&src.replace("{ en = \"A demo\", de = \"Eine Demo\" }", "3")).is_err());
     }
 
     #[test]

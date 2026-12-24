@@ -565,6 +565,7 @@ pub mod catalog {
     /// deny unknown fields, which is right for a descriptor file being
     /// checked, wrong for a catalog read by a game built months ago).
     pub fn descriptor(mut v: Value) -> Result<GameDescriptor, serde_json::Error> {
+        warpzone_protocol::text::from_wire(&mut v);
         for _ in 0..64 {
             match serde_json::from_value::<GameDescriptor>(v.clone()) {
                 Ok(d) => return Ok(d),
