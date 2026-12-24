@@ -80,9 +80,9 @@ struct Stored {
     /// Its files are gone ([`prune`]): only the notes are left.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pruned: bool,
-    /// The rules number it was published with.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    rules: Option<String>,
+    /// The rules numbers it was published with (one string before 0.3.86).
+    #[serde(default, with = "warpzone_protocol::api::rules_list", skip_serializing_if = "Vec::is_empty")]
+    rules: Vec<String>,
     /// Kept whatever is published after it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pinned: bool,
@@ -233,20 +233,22 @@ pub fn load(data_dir: &FsPath, public_url: &str, key: &str, install: &Install) -
 
 /// The versions of `list` (newest first) whose files stay: the newest, the
 /// one [`load`] serves (the newest stable when prereleases do not count), the
-/// pinned ones, and the newest of every other rules number as long as those
-/// together fit in `budget` bytes (newer ones first).
+/// pinned ones, and the newest release of every other rules number in any
+/// release's list as long as those together fit in `budget` bytes (newer
+/// ones first).
 fn kept(list: &[(semver::Version, String, Stored)], install: &Install, budget: u64) -> std::collections::HashSet<String> {
     let mut keep = std::collections::HashSet::new();
     keep.extend(list.first().map(|(_, v, _)| v.clone()));
     keep.extend(list.iter().find(|(_, _, s)| install.prerelease || !s.prerelease).map(|(_, v, _)| v.clone()));
     keep.extend(list.iter().filter(|(_, _, s)| s.pinned && !s.pruned).map(|(_, v, _)| v.clone()));
-    let mut rules_done: std::collections::HashSet<&str> = list.iter().filter(|(_, v, _)| keep.contains(v)).filter_map(|(_, _, s)| s.rules.as_deref()).collect();
+    let mut rules_done: std::collections::HashSet<&str> =
+        list.iter().filter(|(_, v, _)| keep.contains(v)).flat_map(|(_, _, s)| s.rules.iter().map(String::as_str)).collect();
     let mut used = 0u64;
     for (_, v, s) in list {
-        let Some(r) = s.rules.as_deref() else { continue };
-        if s.pruned || !rules_done.insert(r) {
+        if s.pruned || s.rules.iter().all(|r| rules_done.contains(r.as_str())) {
             continue;
         }
+        rules_done.extend(s.rules.iter().map(String::as_str));
         used = used.saturating_add(s.bytes());
         if used > budget {
             break;
@@ -495,8 +497,8 @@ pub async fn finalise(
     if let Some(problem) = warpzone_protocol::api::release_notes_problem(&req.notes) {
         return Err(ApiError::bad(problem));
     }
-    if req.rules.as_deref().is_some_and(|r| !warpzone_protocol::api::valid_rules(r)) {
-        return Err(ApiError::bad("rules is 1-40 characters of letters, digits and . _ - +"));
+    if !warpzone_protocol::api::valid_rules_list(&req.rules) {
+        return Err(ApiError::bad(warpzone_protocol::api::RULES_FORMAT));
     }
     let is_prerelease = req.prerelease || parse_version(&version).is_ok_and(|v| !v.pre.is_empty());
     let dir = release_dir(&state.cfg.data_dir, &key, &version);
@@ -961,13 +963,45 @@ mod tests {
     }
 
     #[test]
+    fn a_release_stays_while_it_is_the_newest_of_any_rules_number_in_its_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |v: &str| release_dir(dir.path(), "g", v).join(format!("g-{v}-linux.tar.gz"));
+        let set = |v: &str, rules: &[&str]| {
+            let d = release_dir(dir.path(), "g", v);
+            let mut s = read_stored(&d).unwrap();
+            s.rules = rules.iter().map(|r| r.to_string()).collect();
+            write_stored(&d, &s).unwrap();
+        };
+        for v in ["1.0.0", "1.1.0", "1.2.0", "1.3.0"] {
+            publish(dir.path(), v, false, true);
+            std::fs::write(file(v), b"abc").unwrap();
+        }
+        // Five games in one release; one game's rules change in each later one.
+        set("1.0.0", &["s1", "s2", "s3", "s4", "w"]);
+        set("1.1.0", &["s1", "s2", "s3", "s4", "w2"]);
+        set("1.2.0", &["s1b", "s2", "s3", "s4", "w2"]);
+        set("1.3.0", &["s1b", "s2", "s3", "s4", "w2"]);
+        // 1.3 newest; 1.1 is the newest with s1, 1.0 the only one with w; 1.2 adds nothing.
+        assert_eq!(prune(dir.path(), "g", &install(false), 1 << 20), 3);
+        let left: Vec<&str> = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"].into_iter().filter(|v| file(v).exists()).collect();
+        assert_eq!(left, ["1.0.0", "1.1.0", "1.3.0"]);
+        assert_eq!(list(dir.path(), "g")[0].rules, ["s1b", "s2", "s3", "s4", "w2"]);
+        // A release.json from 0.3.85 holds one string.
+        let d = release_dir(dir.path(), "g", "1.0.0");
+        let mut j: serde_json::Value = serde_json::from_slice(&std::fs::read(d.join("release.json")).unwrap()).unwrap();
+        j["rules"] = "old".into();
+        std::fs::write(d.join("release.json"), j.to_string()).unwrap();
+        assert_eq!(read_stored(&d).unwrap().rules, ["old"]);
+    }
+
+    #[test]
     fn the_newest_of_each_rules_number_and_pinned_ones_stay() {
         let dir = tempfile::tempdir().unwrap();
         let file = |v: &str| release_dir(dir.path(), "g", v).join(format!("g-{v}-linux.tar.gz"));
         let set = |v: &str, rules: Option<&str>, pinned: bool| {
             let d = release_dir(dir.path(), "g", v);
             let mut s = read_stored(&d).unwrap();
-            s.rules = rules.map(String::from);
+            s.rules = rules.map(String::from).into_iter().collect();
             s.pinned = pinned;
             write_stored(&d, &s).unwrap();
         };
@@ -990,7 +1024,7 @@ mod tests {
         assert_eq!(l[0].version, "1.5.0");
         assert!(l.iter().find(|e| e.version == "1.0.0").is_some_and(|e| e.pinned && e.kept && e.bytes == 3));
         assert!(l.iter().find(|e| e.version == "1.1.0").is_some_and(|e| !e.kept && e.bytes == 0));
-        assert_eq!(release_info("http://s", "g", "1.3.0", &install(false), &read_stored(&release_dir(dir.path(), "g", "1.3.0")).unwrap()).rules.as_deref(), Some("2"));
+        assert_eq!(release_info("http://s", "g", "1.3.0", &install(false), &read_stored(&release_dir(dir.path(), "g", "1.3.0")).unwrap()).rules, ["2"]);
         // Unpinned, it goes; with no budget the rules-2 one goes too.
         set("1.0.0", Some("1"), false);
         assert_eq!(prune(dir.path(), "g", &install(false), 0), 6);

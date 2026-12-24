@@ -385,8 +385,9 @@ wz_join_code(wz, "K7QM3X");
 
 `RoomInfo` carries `name`, `players`/`max_players`, `audience`, `metadata`,
 `game_version`, `rules`, `lockfile` and `entry`. Show the audience; filter out
-rooms you cannot play: with a [rules number](#rules-numbers) on both sides
-those with other `rules`, otherwise those with another `game_version`.
+rooms you cannot play: with [rules numbers](#rules-numbers) on both sides
+those whose `rules` is not one of yours, otherwise those with another
+`game_version`.
 
 ### Rules numbers
 
@@ -402,20 +403,45 @@ wz_set_rules(wz, "4");           /* once, after wz_create; the same as wz publis
 
 From then on `wz_host`, `wz_join*` and `wz_queue` send it; the room list has it
 as `RoomInfo.rules`; a room with another rules number refuses the join
-(`WZ_EVENT_ERROR`, code `conflict`); the ladder matches players by it (and the
-match room carries it); replay headers have a `rules` field
-([replays](#replays)). Without a rules number on either side the exact
-`game_version` decides, as before. Rust: `Client::set_rules`,
+(`WZ_EVENT_OTHER_RULES`, then `WZ_EVENT_ERROR` code `conflict`); the ladder
+matches players by it (and the match room carries it); replay headers have a
+`rules` field ([replays](#replays)). Without a rules number on either side the
+exact `game_version` decides, as before. Rust: `Client::set_rules`,
 `warpzone_protocol::api::plays_together`, `RoomInfo::plays_with`.
 
-Publish each release with it (`wz publish … --rules 4`): the server keeps the
-newest release of every rules number ([hosted
+**One release, several games.** A release that holds several games or modes,
+each with rules of its own, lists one number per game, so that a change in one
+of them does not separate the players of the others. A room, a queue entry and
+a replay still carry ONE number: the one of the game being played. A build
+plays in a room when the room's number is in its list.
+
+```c
+wz_set_rules(wz, "s1.4,s2.9,w.2");  /* the build's list, comma-separated */
+wz_select_rules(wz, "w.2");         /* the game picked now: hosting, queueing, the host's room */
+```
+
+The first number is the one played until `wz_select_rules` picks another. When
+the host picks another game in the lobby, `wz_select_rules` changes the room's
+number too (a heartbeat with `rules`, `WZ_EVENT_ROOM_UPDATED` follows); guests
+whose builds do not list it can no longer join. A guest who types a code does
+not know the game yet: its join sends the whole list (or none at all, then
+nothing is checked), and when the room's number is not in it the join is
+refused with `WZ_EVENT_OTHER_RULES` `{"rules", "game_version"}` naming what the
+room plays, so the game can fetch a release with it (below) and join again.
+Rust: `Client::set_rules(["s1.4", "s2.9", "w.2"])`, `Client::select_rules`,
+`Event::OtherRules`. Clients that send one string go on working: everywhere a
+list is taken, a string counts as a list of one.
+
+Publish each release with its numbers (`wz publish … --rules 4`, or
+`--rules s1.4 --rules s2.9 --rules w.2`): the server keeps the newest release of
+every rules number that occurs in any release's list ([hosted
 releases](descriptors.md#hosted-releases)), and the launcher, joining or
-watching a room with other rules, starts an installed build with the room's
-rules or fetches the newest kept one beside the current build. A game asks
-itself with `wz_release_for_rules(game, rules, server)` (`ReleaseEntry` JSON or
-`null`; Rust `Api::release_for_rules`). Seasons are calendar seasons and do not
-depend on a version: a new release with the same rules changes nothing there.
+watching a room with other rules, starts an installed build whose list has the
+room's number or fetches the newest kept one beside the current build. A game
+asks itself with `wz_release_for_rules(game, rules, server)` (`ReleaseEntry`
+JSON or `null`; Rust `Api::release_for_rules`). Seasons are calendar seasons
+and do not depend on a version: a new release with the same rules changes
+nothing there.
 
 The list includes public rooms of **other Warpzone servers**
 ([federation](federation.md)): those have `"server": "<url>"` — show it

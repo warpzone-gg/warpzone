@@ -125,8 +125,10 @@ wz notes my-game 0.2.0 notes.md     # replace the notes of a published version
 ```
 
 `--rules N` on `wz publish` gives the release its [rules
-number](integration.md#rules-numbers): releases with the same one play
-together, and the newest of each keeps its files. To keep a release that a
+number](integration.md#rules-numbers); repeat it for a release of several games
+with rules of their own (`--rules s2.9 --rules w.2`). A room plays with a
+release whose list has the room's number, and the newest release of each number
+keeps its files. To keep a release that a
 season, a tournament or a replay still needs:
 
 ```sh

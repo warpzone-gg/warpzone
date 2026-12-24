@@ -231,8 +231,8 @@ impl Api {
             serde_json::from_slice(bytes).map_err(|e| Error::Other(format!("bad response: {e}")))
         } else {
             match serde_json::from_slice::<ErrorBody>(bytes) {
-                Ok(e) => Err(Error::Api { status, code: e.error, message: e.message }),
-                Err(_) => Err(Error::Api { status, code: "http".into(), message: format!("HTTP {status}") }),
+                Ok(e) => Err(Error::Api { status, code: e.error, message: e.message, room: e.room }),
+                Err(_) => Err(Error::Api { status, code: "http".into(), message: format!("HTTP {status}"), room: None }),
             }
         }
     }
@@ -435,7 +435,7 @@ impl Api {
     /// The newest release of `id` with rules number `rules` whose files can
     /// still be downloaded, if the server keeps one.
     pub fn release_for_rules(&self, id: &str, rules: &str) -> Result<Option<warpzone_protocol::api::ReleaseEntry>> {
-        Ok(self.releases(id)?.into_iter().find(|r| r.kept && r.rules.as_deref() == Some(rules)))
+        Ok(self.releases(id)?.into_iter().find(|r| r.kept && r.rules.iter().any(|x| x == rules)))
     }
 
     pub fn changelog(&self, id: &str) -> Result<Vec<ChangelogEntry>> {

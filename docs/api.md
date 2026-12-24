@@ -19,7 +19,7 @@ are the contract; this page summarises them.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/info` | `ServerInfo`: name, version, `server_key` (verifies tickets), `public_url`, `udp` endpoints, `features` (`rooms`, `relay`, `ladder`, `leaderboards`, `mods`, `feedback`, `sync`, `local_players`, `local_players_update`, `friends`, `presence`, `party`, `spectators`, `achievements`, `replays`), limits; `beta` (0.3.77) on a server with [public games and a private beta](self-hosting.md#public-games-and-a-private-beta): whether this request holds the beta key |
+| GET | `/info` | `ServerInfo`: name, version, `server_key` (verifies tickets), `public_url`, `udp` endpoints, `features` (`rooms`, `relay`, `ladder`, `leaderboards`, `mods`, `feedback`, `sync`, `local_players`, `local_players_update`, `friends`, `presence`, `party`, `spectators`, `achievements`, `replays`, `rules_lists`: rules numbers as lists, `rules` in heartbeats, the room's rules in a refused join), limits; `beta` (0.3.77) on a server with [public games and a private beta](self-hosting.md#public-games-and-a-private-beta): whether this request holds the beta key |
 | GET | `/renames` | games that got a new id, old → new (`game_renames`), for launchers to move local saves and replays; only those this request may see |
 | GET | `/stats` | rooms, players in rooms, relay channels and bytes, STUN requests, uptime |
 | GET | `/endpoints.json` *(no `/api/v1` prefix)* | `{"api", "udp": [...]}` |
@@ -72,8 +72,8 @@ client library does this transparently). Limit: `logins_per_ip_per_minute`.
 | GET | `/games/{game}/tile` | the server's launcher-only tile (PNG or JPEG), `404` without one. `/games` and `/games/{game}` name it as `tile` (a short hash of the image) for clients from 0.3.7; the website never links it |
 | GET | `/games/{game}/changelog` | `[ChangelogEntry]`: recent releases, newest first, with Markdown notes |
 | GET | `/games/{game}/updates?current=<version>` | `UpdateInfo`: `update_available`, `latest`, `changes` newer than `current` |
-| GET | `/games/{game}/releases` | `[ReleaseEntry]` of a hosted game, newest first: `{"version", "published", "prerelease", "rules"?, "pinned", "kept", "bytes"}` — `kept`: its files can still be downloaded, `bytes` what they take |
-| GET | `/games/{game}/releases/{version}` | `ReleaseInfo` of one exact version of a hosted game, whatever is newest; `rules` when it was published with a rules number |
+| GET | `/games/{game}/releases` | `[ReleaseEntry]` of a hosted game, newest first: `{"version", "published", "prerelease", "rules"?, "pinned", "kept", "bytes"}` (`rules`: a string when it has one number, a list otherwise) — `kept`: its files can still be downloaded, `bytes` what they take |
+| GET | `/games/{game}/releases/{version}` | `ReleaseInfo` of one exact version of a hosted game, whatever is newest; `rules` when it was published with rules numbers (a string for one, a list for several) |
 | GET | `/releases/{game}/{version}/{asset}` | a hosted file: `Range` (one range), `ETag`, `x-warpzone-sha256`; only assets of a finalised release |
 
 The release cache refreshes every 15 minutes from GitHub. Hosted games
@@ -106,7 +106,7 @@ for any other `{game}`, and for the launcher, it is a wrong token (`401`).
 | PUT | `/publish/{game}/achievements/{id}/icon` | an achievement's icon, a PNG or JPEG up to 512 KiB, for an `{id}` the game's descriptor lists (`404` otherwise): `games_dir/achievement-icons/<game>/<id>.img`. `wz publish --descriptor` sends every relative `icon` found next to the descriptor |
 | PUT, DELETE | `/publish/{game}/tile` | the launcher-only library tile: a PNG or JPEG up to 4 MiB (portrait 2:3), `games_dir/tiles/<game>.img`; any catalog game, hosted or not. Answers `{game, size, tile}`. `wz tile <game> <file>` / `--remove` |
 | PUT | `/publish/{game}/{version}/{asset}` | one file, streamed to disk, up to 1 GiB (`413`). `x-warpzone-sha256` is optional: the upload fails if the hash differs. Answers `{name, size, sha256}`. Replaces an earlier upload of that name until finalised |
-| POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes, rules?}`: the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. `rules`: its [rules number](integration.md#rules-numbers). The files of older versions no longer needed are deleted then (their notes stay in the changelog; [hosted releases](descriptors.md#hosted-releases)) |
+| POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes, rules?}`: the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. `rules`: its [rules numbers](integration.md#rules-numbers), a string or a list of up to 32 (one per game the release holds). The files of older versions no longer needed are deleted then (their notes stay in the changelog; [hosted releases](descriptors.md#hosted-releases)) |
 | POST | `/publish/{game}/{version}/pin` | `{"pinned": bool}`: keep this release's files whatever is published after it, or let them go. Answers its `ReleaseEntry`; `409` when its files are gone already |
 
 `{version}` is semver, `{asset}` 1–128 of `A-Z a-z 0-9 . _ + -`, without a leading
@@ -120,13 +120,13 @@ Everything is kept under `data_dir/releases/<game>/<version>/`.
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | POST | `/rooms` | 👤 | `CreateRoom` → `CreatedRoom` `{"room", "code", "invite", "link"?, "session"}`; `link` = the invite naming this server (`warpzone://join/<server>/<room>#<secret>`, servers with federation) |
-| GET | `/rooms?game=&language=&skill=&style=&has_space=true&friends=true&federated=true&version=&rules=` | optional | public rooms, newest first; `version` (with the build's `rules`, if it has a rules number) keeps the rooms that build can play in, `rules` alone the rooms with that rules number; with `friends=true` (👤) also the friends-only rooms of your friends and your own, mixed in by age; with `federated=true` followed by the public rooms of other servers, each with `"server": "<url>"` ([federation](federation.md#rooms-across-servers)) |
+| GET | `/rooms?game=&language=&skill=&style=&has_space=true&friends=true&federated=true&version=&rules=` | optional | public rooms, newest first; `version` (with the build's `rules`, comma-separated, if it has rules numbers) keeps the rooms that build can play in, `rules` alone the rooms with one of those numbers; with `friends=true` (👤) also the friends-only rooms of your friends and your own, mixed in by age; with `federated=true` followed by the public rooms of other servers, each with `"server": "<url>"` ([federation](federation.md#rooms-across-servers)) |
 | GET | `/rooms/{id}?s=<secret>` | optional | a room: public, member, or with the invite secret; a friends-only room for its host's friends |
-| POST | `/rooms/{id}/join` | 👤 | `{"code"?, "invite"?, "candidates": [...], "local_players"?: [LocalPlayer], "role"?: "player" \| "spectator", "rules"?}` → `JoinResponse`; `409` when the room and the joining build both have a rules number and they differ |
-| POST | `/join` | 👤 | `{"code", "candidates", "local_players"?, "role"?}` — join by code alone |
+| POST | `/rooms/{id}/join` | 👤 | `{"code"?, "invite"?, "candidates": [...], "local_players"?: [LocalPlayer], "role"?: "player" \| "spectator", "rules"?}` → `JoinResponse`; `rules`: the build's rules numbers, a string or a list. `409` when the room has a rules number and the build sends rules without it; that body also has the room's `"rules"` and `"game_version"` |
+| POST | `/join` | 👤 | `{"code", "candidates", "local_players"?, "role"?, "rules"?}` — join by code alone; `rules` as for `/rooms/{id}/join`, and left out by a guest who does not know the game yet (then nothing is checked) |
 | POST | `/rooms/{id}/local_players` | 👤 member | `{"local_players": [LocalPlayer]}` → `RoomInfo` — names this device's further players again once the room is up (replaces the list; checked like a join's); feature `local_players_update` |
 | POST | `/rooms/{id}/knocks/{knock}` | 👤 host | `{"accept": bool}` |
-| POST | `/rooms/{id}/heartbeat` | 👤 host | `Heartbeat` `{"metadata"?, "candidates"?, "closed_to_joins"?, "connected"?, "spectators"?, "spectator_delay_s"?, "max_spectators"?}` → `RoomInfo`; send every ~15 s, the room closes 45 s after the last |
+| POST | `/rooms/{id}/heartbeat` | 👤 host | `Heartbeat` `{"metadata"?, "candidates"?, "closed_to_joins"?, "connected"?, "spectators"?, "spectator_delay_s"?, "max_spectators"?, "rules"?}` → `RoomInfo`; `rules`: the room's rules number from now on (the host picked another game; not in a ladder match), left out = unchanged; send every ~15 s, the room closes 45 s after the last |
 | POST | `/rooms/{id}/candidates` | 👤 member or spectator | `{"candidates"}` — tells the host (or, from the host, the guests and spectators) |
 | POST | `/rooms/{id}/leave` | 👤 member or spectator | leave (the host leaving closes the room) |
 | DELETE | `/rooms/{id}` | 👤 host | close |

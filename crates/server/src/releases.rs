@@ -70,7 +70,7 @@ fn fetch(install: &Install) -> Result<(Option<ReleaseInfo>, Vec<ChangelogEntry>)
             assets: out,
             checksums,
             hosted: false,
-            rules: None,
+            rules: Vec::new(),
         }),
         history,
     ))

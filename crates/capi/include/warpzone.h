@@ -77,7 +77,10 @@ typedef enum wz_event_type {
     WZ_EVENT_FRIEND_REQUEST = 31,      /* json {"id","username","server"} -> wz_friends_answer() */
     WZ_EVENT_FRIEND_ACCEPTED = 32,     /* json {"username","server"} */
     WZ_EVENT_FRIEND_PRESENCE = 33,     /* json {"username","server","online","game"} */
-    WZ_EVENT_FRIENDS = 34              /* json FriendList, after wz_request_friends() */
+    WZ_EVENT_FRIENDS = 34,             /* json FriendList, after wz_request_friends() */
+    WZ_EVENT_OTHER_RULES = 35          /* json {"rules","game_version"}: a join was refused because the
+                                        * room plays a rules number this build does not list; an
+                                        * error "conflict" follows. wz_release_for_rules finds a build. */
 } wz_event_type;
 
 typedef struct wz_event {
@@ -206,16 +209,24 @@ void wz_leave(wz_client *c);
  * a username: WZ_EVENT_ROOM_LIST. */
 void wz_list_rooms(wz_client *c, int only_with_space);
 
-/* The build's rules number (1-40 of A-Z a-z 0-9 . _ - +; NULL: none). Builds with the same
- * rules number play together whatever their game_version: wz_host, wz_join*, wz_queue send it,
- * a room with another rules number refuses the join (WZ_EVENT_ERROR, code "conflict"), the
- * ladder matches by it. Rooms list it as RoomInfo "rules"; without it on either side the
- * exact game_version decides, as before. Call it once after wz_create. */
+/* The build's rules numbers, separated by commas: one per game or mode with rules of its own
+ * ("s2,s3,w"; each 1-40 of A-Z a-z 0-9 . _ - +, at most 32; NULL: none). A room plays ONE
+ * rules number, and a build plays in it when that number is in its list, whatever their
+ * game_version: wz_join* send the list, a room with a number not in it refuses the join
+ * (WZ_EVENT_OTHER_RULES, then WZ_EVENT_ERROR code "conflict"). wz_host and wz_queue use the
+ * number picked with wz_select_rules, the first one until then; the ladder matches by it.
+ * Rooms list it as RoomInfo "rules"; without rules on either side the exact game_version
+ * decides, as before. Call it once after wz_create. */
 void wz_set_rules(wz_client *c, const char *rules);
 
-/* The newest release of game with rules number rules whose files the server still keeps:
- * ReleaseEntry JSON {"version","published","prerelease","rules","pinned","kept","bytes"},
- * or "null". Blocking; free with wz_string_free. server NULL = the default server. */
+/* Pick which of the build's rules numbers it plays now (another game or mode was chosen).
+ * The host of a room changes the room's number with it (WZ_EVENT_ROOM_UPDATED follows);
+ * guests whose builds do not list it can no longer join. Ignored when not in wz_set_rules. */
+void wz_select_rules(wz_client *c, const char *rules);
+
+/* The newest release of game whose rules numbers include rules and whose files the server
+ * still keeps: ReleaseEntry JSON {"version","published","prerelease","rules","pinned","kept",
+ * "bytes"} ("rules": a string when it has one number, a list otherwise), or "null". Blocking; free with wz_string_free. server NULL = the default server. */
 char *wz_release_for_rules(const char *game, const char *rules, const char *server);
 
 int wz_is_host(wz_client *c);

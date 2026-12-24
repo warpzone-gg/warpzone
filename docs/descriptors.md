@@ -112,15 +112,16 @@ changelog still lists the last 10 releases. Kept are:
 
 * the newest release, and the newest stable one while prereleases do not count;
 * every **pinned** release (`wz release pin <game> <version>`, until `unpin`);
-* the newest release of each other **rules number** (`wz publish --rules N`,
-  [rules numbers](integration.md#rules-numbers)), newest rules first, as long as
+* the newest release of each other **rules number** in any release's list
+  (`wz publish --rules N`, repeatable; [rules
+  numbers](integration.md#rules-numbers)), newest rules first, as long as
   they fit in the server's `limits.kept_releases_mb_per_game` (2048 MB by
   default; the newest and pinned ones do not count against it).
 
 A release whose files are gone answers `/releases/{version}` without assets, its
 downloads `404`, and it cannot be pinned again; a replay of such a build plays
 only where that build is still installed. `wz releases <game>` lists every
-release with its rules number, whether it is pinned and what its kept files
+release with its rules numbers, whether it is pinned and what its kept files
 take.
 
 **A hosted release trusts the server.** The launcher verifies each download against

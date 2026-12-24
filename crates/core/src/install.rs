@@ -45,9 +45,10 @@ pub struct Installed {
     #[serde(default)]
     pub verified_by: String,
     pub installed: i64,
-    /// The release's rules number (`wz publish --rules`), if it has one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rules: Option<String>,
+    /// The release's rules numbers (`wz publish --rules`); one string in
+    /// what launchers before 0.3.86 wrote.
+    #[serde(default, with = "warpzone_protocol::api::rules_list", skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
     #[serde(skip)]
     pub dir: PathBuf,
 }
@@ -399,7 +400,7 @@ fn release_from_github(v: &serde_json::Value, inst: &warpzone_protocol::descript
         checksums: inst.checksums.as_deref().and_then(found).and_then(|a| a["browser_download_url"].as_str()).map(String::from),
         notes: v["body"].as_str().unwrap_or("").to_string(),
         hosted: false,
-        rules: None,
+        rules: Vec::new(),
     }
 }
 
@@ -627,7 +628,7 @@ mod tests {
             checksums: None,
             notes: String::new(),
             hosted: true,
-            rules: None,
+            rules: Vec::new(),
         };
         let got = launcher_digest(&api, "o/r", &r, &asset, true).unwrap().unwrap();
         assert_eq!(got, ("ab".repeat(32), "server-sha256"));
@@ -683,7 +684,7 @@ mod tests {
             checksums: None,
             notes: String::new(),
             hosted: false,
-            rules: None,
+            rules: Vec::new(),
         };
         assert_eq!(asset_for(&r, "deck").unwrap().0, "linux");
         assert!(asset_for(&r, "windows").is_none());

@@ -19,8 +19,8 @@ pub struct Release {
     pub name: String,
     /// Markdown.
     pub notes: String,
-    /// Rules number (`warpzone_protocol::api::valid_rules`).
-    pub rules: Option<String>,
+    /// Rules numbers (`warpzone_protocol::api::valid_rules_list`).
+    pub rules: Vec<String>,
     /// Sent first, so the first release of a game can bring its descriptor.
     pub descriptor: Option<PathBuf>,
     /// A JPEG for the website.
@@ -46,7 +46,7 @@ impl Publisher<'_> {
             return Ok(body);
         }
         Err(match serde_json::from_slice::<ErrorBody>(&body) {
-            Ok(e) => Error::Api { status, code: e.error, message: format!("{what}: {}", e.message) },
+            Ok(e) => Error::Api { status, code: e.error, message: format!("{what}: {}", e.message), room: None },
             Err(_) => Error::Network(format!("{what}: HTTP {status}")),
         })
     }

@@ -18,7 +18,8 @@ const TOKEN: &str = "a-test-token-of-reasonable-length";
 
 /// A release with player-facing notes, as every publish needs them.
 fn notes_ok() -> Release {
-    Release { notes: "Four players can now share one screen, and the menu remembers your last game.".into(), ..Default::default() }
+    // Rules numbers as one release of several games lists them.
+    Release { notes: "Four players can now share one screen, and the menu remembers your last game.".into(), rules: vec!["s2".into(), "w".into()], ..Default::default() }
 }
 
 const GAME: &str = r#"
@@ -232,7 +233,7 @@ fn a_game_goes_from_publish_to_installed() {
         notes: "Rooms now show who is ready, and the host can start once everybody is.".into(),
         descriptor: Some(descriptor(work.path(), GAME)),
         art: None,
-        rules: None,
+        rules: vec!["s2".into(), "w".into()],
     };
     let files = build(work.path(), "0.0.1");
     let done = publish::publish(&s.url, TOKEN, "demo", "0.0.1", &rel, &files, &mut |_| {}).unwrap();
@@ -247,6 +248,8 @@ fn a_game_goes_from_publish_to_installed() {
         ("0.0.1", "First", "Rooms now show who is ready, and the host can start once everybody is.")
     );
     assert!(r.hosted && r.prerelease);
+    assert_eq!(r.rules, ["s2", "w"]);
+    assert!(api.release_for_rules("demo", "w").unwrap().is_some_and(|e| e.version == "0.0.1" && e.rules == ["s2", "w"]));
     assert!(r.published.starts_with("20") && r.published.ends_with('Z'), "{}", r.published);
     let (linux, android) = (&r.assets["linux"], &r.assets["android"]);
     assert_eq!(linux.sha256.as_deref(), Some(sha256(&std::fs::read(&files[0]).unwrap()).as_str()));

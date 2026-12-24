@@ -404,7 +404,7 @@ fn check_spectators(delay: Option<u32>, max: Option<u32>) -> Result<(), ApiError
 
 fn check_rules(rules: Option<&str>) -> Result<(), ApiError> {
     if rules.is_some_and(|r| !warpzone_protocol::api::valid_rules(r)) {
-        return Err(ApiError::bad("rules is 1-40 characters of letters, digits and . _ - +"));
+        return Err(ApiError::bad(warpzone_protocol::api::RULES_FORMAT));
     }
     Ok(())
 }
@@ -513,20 +513,26 @@ pub struct RoomQuery {
     /// Also the public rooms of other servers (docs/federation.md).
     #[serde(default)]
     pub federated: bool,
-    /// Only rooms a build with this version (and `rules`, if it has a rules
-    /// number) can play in (`RoomInfo::plays_with`).
+    /// Only rooms a build with this version (and `rules`, if it has rules
+    /// numbers) can play in (`RoomInfo::plays_with`).
     pub version: Option<String>,
+    /// The build's rules numbers, separated by commas.
     pub rules: Option<String>,
 }
 
 impl RoomQuery {
+    /// The query's rules numbers (`rules=a,b`).
+    fn rules_list(&self) -> Vec<String> {
+        self.rules.as_deref().unwrap_or("").split(',').map(str::trim).filter(|r| !r.is_empty()).map(String::from).collect()
+    }
+
     /// Whether a room with `game_version` and `rules` is one the query's build
-    /// can play in. `rules` alone asks for rooms with exactly that rules number.
+    /// can play in. `rules` alone asks for rooms with one of those numbers.
     pub fn playable(&self, game_version: &str, rules: Option<&str>) -> bool {
-        match (&self.version, &self.rules) {
-            (Some(v), mine) => warpzone_protocol::api::plays_together(game_version, rules, v, mine.as_deref()),
-            (None, Some(mine)) => rules == Some(mine.as_str()),
-            (None, None) => true,
+        let mine = self.rules_list();
+        match &self.version {
+            Some(v) => warpzone_protocol::api::plays_together(game_version, rules, v, &mine),
+            None => mine.is_empty() || rules.is_some_and(|r| mine.iter().any(|m| m == r)),
         }
     }
 }
@@ -618,6 +624,9 @@ pub async fn get(State(state): State<AppState>, MaybeAuth(auth): MaybeAuth, Path
 fn do_join(state: &AppState, auth: &Auth, room_id: &str, req: &JoinRequest) -> Result<JoinResponse, ApiError> {
     let acc = auth.account()?.clone();
     let candidates = valid_candidates(&req.candidates)?;
+    if !warpzone_protocol::api::valid_rules_list(&req.rules) {
+        return Err(ApiError::bad(warpzone_protocol::api::RULES_FORMAT));
+    }
     let local_players = crate::accounts::verify_local_players(state, acc.id, &auth.key, &req.local_players)?;
     if req.role == JoinRole::Spectator && !local_players.is_empty() {
         return Err(ApiError::bad("spectators hold no seat, so they bring no local players"));
@@ -646,10 +655,13 @@ fn do_join(state: &AppState, auth: &Auth, room_id: &str, req: &JoinRequest) -> R
     if room.visibility == Visibility::Friends && acc.id != room.host && (!relation.friend || relation.blocked || local_blocked) {
         return Err(ApiError::not_found("no such room"));
     }
-    if let (Some(mine), Some(theirs)) = (req.rules.as_deref(), room.rules.as_deref())
-        && mine != theirs
+    if let Some(theirs) = room.rules.as_deref()
+        && !req.rules.is_empty()
+        && !req.rules.iter().any(|r| r == theirs)
     {
-        return Err(ApiError::conflict(format!("this room plays rules {theirs}, your build has rules {mine}")));
+        let mut e = ApiError::conflict(format!("this room plays rules {theirs}, your build has rules {}", req.rules.join(", ")));
+        e.room = Some(warpzone_protocol::api::RoomRules { rules: theirs.to_string(), game_version: room.game_version.clone() });
+        return Err(e);
     }
     if room.banned.contains(&acc.id) || local_players.iter().any(|p| room.banned.contains(&p.account)) {
         return Err(ApiError::forbidden("the host removed you from this room"));
@@ -811,6 +823,15 @@ pub async fn heartbeat(State(state): State<AppState>, auth: Auth, Path(id): Path
     if let Some(m) = req.metadata {
         check_metadata(&state, &m)?;
         room.metadata = m;
+    }
+    if let Some(r) = req.rules
+        && room.rules.as_ref() != Some(&r)
+    {
+        check_rules(Some(&r))?;
+        if room.ranked {
+            return Err(ApiError::bad("a ladder match keeps its rules number"));
+        }
+        room.rules = Some(r);
     }
     if let Some(c) = req.candidates {
         let c = valid_candidates(&c)?;

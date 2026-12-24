@@ -123,6 +123,7 @@ async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
             "spectators",
             "achievements",
             "replays",
+            "rules_lists",
         ]
         .into_iter()
         .chain(s.cfg.catalog.is_some().then_some("catalog"))

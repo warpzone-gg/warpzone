@@ -96,7 +96,8 @@ Publishing to a server that hosts releases (token in WARPZONE_PUBLISH_TOKEN):
   publish <game> <version> [--prerelease] [--name N] [--notes FILE] [--descriptor FILE] [--art FILE] [--rules R] <assets...>
                                  upload a release; <game> is @launcher for the launcher
                                  itself (@launcher-beta: its beta channel). A finished version never changes.
-                                 --rules: its rules number (builds with the same one play together)
+                                 --rules: a rules number of the release, repeated for each game or mode
+                                 with rules of its own; a room plays with it when its number is listed
   releases <game>                every hosted release: rules number, pinned, kept files and their size
   release pin|unpin <game> <version>
                                  keep a release's files whatever is published after it, or let them go
@@ -199,7 +200,12 @@ fn publish_cmd(server: &str, a: &[String]) {
                 if !warpzone_protocol::api::valid_rules(&r) {
                     die("--rules is 1-40 characters of letters, digits and . _ - +");
                 }
-                rel.rules = Some(r);
+                if !rel.rules.contains(&r) {
+                    rel.rules.push(r);
+                }
+                if rel.rules.len() > warpzone_protocol::api::MAX_RULES {
+                    die(&format!("at most {} --rules", warpzone_protocol::api::MAX_RULES));
+                }
             }
             s if s.starts_with("--") => die(&format!("unknown option {s}; see `wz help`")),
             _ if positional.len() < 2 => positional.push(x.clone()),
@@ -331,10 +337,10 @@ fn main() {
             for r in &list {
                 total += r.bytes;
                 println!(
-                    "{:<20} {:<10} rules {:<10} {:<7} {}",
+                    "{:<20} {:<10} rules {:<16} {:<7} {}",
                     r.version,
                     r.published.get(..10).unwrap_or(""),
-                    r.rules.as_deref().unwrap_or("-"),
+                    if r.rules.is_empty() { "-".to_string() } else { r.rules.join(",") },
                     if r.pinned { "pinned" } else { "" },
                     if r.kept { format!("{} MB", r.bytes.div_ceil(1024 * 1024)) } else { "notes only".to_string() }
                 );

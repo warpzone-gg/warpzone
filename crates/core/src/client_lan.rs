@@ -262,6 +262,12 @@ impl Client {
         self.lan_update(|h| h.room.metadata = m);
     }
 
+    pub(super) fn lan_set_rules(&mut self, rules: &str) {
+        if let Some(room) = self.lan_update(|h| h.room.rules = Some(rules.to_string())) {
+            self.events.push_back(Event::RoomUpdated(room));
+        }
+    }
+
     pub(super) fn lan_set_closed(&mut self, closed: bool) {
         self.lan_update(|h| h.closed = closed);
     }

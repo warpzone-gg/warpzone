@@ -43,10 +43,12 @@ pub struct Config {
     pub server: String,
     pub game: String,
     pub game_version: String,
-    /// The build's rules number (`warpzone_protocol::api::valid_rules`):
-    /// rooms, joins and the ladder match builds by it instead of by the
-    /// exact version. `None`: the version decides.
-    pub rules: Option<String>,
+    /// The build's rules numbers (`warpzone_protocol::api::valid_rules_list`),
+    /// one per game or mode it plays with rules of their own: rooms, joins and
+    /// the ladder match builds by them instead of by the exact version. The
+    /// first is the one it hosts and queues with until
+    /// [`Client::select_rules`] picks another. Empty: the version decides.
+    pub rules: Vec<String>,
     /// Defaults to the user's shared identity.
     pub identity: Option<Arc<Identity>>,
     /// Join match rooms automatically when matchmaking finds a match.
@@ -55,7 +57,7 @@ pub struct Config {
 
 impl Config {
     pub fn new(game: &str, game_version: &str) -> Config {
-        Config { server: crate::server_url(), game: game.into(), game_version: game_version.into(), rules: None, identity: None, auto_join_matches: true }
+        Config { server: crate::server_url(), game: game.into(), game_version: game_version.into(), rules: Vec::new(), identity: None, auto_join_matches: true }
     }
 }
 
@@ -225,6 +227,15 @@ pub enum Event {
     },
     /// Answer to [`Client::request_friends`].
     Friends(FriendList),
+    /// A join was refused because the room plays rules this build does not
+    /// list ([`Client::set_rules`]): its rules number and the version of the
+    /// host's build. An `Error` with op `join`, code `conflict` follows. A
+    /// release with these rules can be found with
+    /// [`crate::api::Api::release_for_rules`].
+    OtherRules {
+        rules: String,
+        game_version: String,
+    },
     /// A request failed. `op` names it (`host`, `join`, ...).
     Error {
         op: String,
@@ -251,7 +262,7 @@ enum Cmd {
         candidates: Vec<String>,
         visit_id: u64,
         seats: Vec<LocalSeat>,
-        rules: Option<String>,
+        rules: Vec<String>,
     },
     Resolve {
         authority: String,
@@ -418,6 +429,8 @@ pub struct Client {
     /// What [`Client::set_presence`] said last, so changing one part keeps the
     /// other: the server takes a missing game for "not playing".
     presence_game: Option<String>,
+    /// The rules number it plays now ([`Client::select_rules`]).
+    playing_rules: Option<String>,
     /// Rooms on the local network, for when the server cannot be reached.
     lan: lan_mode::LanState,
     /// Whether this session ever queued a room goodbye (or a host request):
@@ -457,6 +470,7 @@ impl Client {
             None => Arc::new(Identity::shared()?),
         };
         let api = Arc::new(Api::new(&cfg.server, identity.clone()));
+        let playing_rules = cfg.rules.first().cloned();
         let (tx, cmd_rx) = channel::<Cmd>();
         let (msg_tx, rx) = channel::<Msg>();
         let stop = Arc::new(AtomicBool::new(false));
@@ -484,6 +498,7 @@ impl Client {
             quiet_login: false,
             intent: 0,
             presence_game: None,
+            playing_rules,
             lan: Default::default(),
             goodbyes: false,
         })
@@ -601,14 +616,45 @@ impl Client {
         &self.cfg.game_version
     }
 
-    pub fn rules(&self) -> Option<&str> {
-        self.cfg.rules.as_deref()
+    /// The build's rules numbers ([`Config::rules`]).
+    pub fn rules(&self) -> &[String] {
+        &self.cfg.rules
     }
 
-    /// Set the build's rules number ([`Config::rules`]) for the next host,
-    /// join and queue; `None` or an invalid one: the version decides.
-    pub fn set_rules(&mut self, rules: Option<&str>) {
-        self.cfg.rules = rules.filter(|r| warpzone_protocol::api::valid_rules(r)).map(String::from);
+    /// Set the build's rules numbers ([`Config::rules`]) for the next host,
+    /// join and queue: one (`Some("7")`, `["7"]`) or several (`["s2", "w"]`);
+    /// none, or invalid ones: the version decides. Also picks the first as
+    /// the number it plays now ([`Client::select_rules`]).
+    pub fn set_rules<I: IntoIterator<Item = S>, S: Into<String>>(&mut self, rules: I) {
+        let list: Vec<String> = rules.into_iter().map(Into::into).collect();
+        self.cfg.rules = if warpzone_protocol::api::valid_rules_list(&list) { list } else { Vec::new() };
+        self.playing_rules = self.cfg.rules.first().cloned();
+    }
+
+    /// The rules number this build plays now: the one its next hosted room,
+    /// queue entry and replay carry.
+    pub fn playing_rules(&self) -> Option<&str> {
+        self.playing_rules.as_deref()
+    }
+
+    /// Pick which of the build's rules numbers it plays now (the player chose
+    /// another game or mode). The host of a room changes the room's number
+    /// with it, as with [`Client::set_metadata`]; guests whose builds do not
+    /// list it can no longer join. A number not in [`Client::rules`] is ignored.
+    pub fn select_rules(&mut self, rules: &str) {
+        if !self.cfg.rules.iter().any(|r| r == rules) {
+            log::warn!("select_rules({rules}): not one of the build's rules numbers {:?}", self.cfg.rules);
+            return;
+        }
+        self.playing_rules = Some(rules.to_string());
+        if self.in_lan_room() {
+            return self.lan_set_rules(rules);
+        }
+        if let Some(r) = &self.room
+            && r.host
+        {
+            self.cmd(Cmd::Heartbeat { room: r.id.clone(), hb: Heartbeat { rules: Some(rules.to_string()), ..Default::default() } });
+        }
     }
 
     fn cmd(&self, c: Cmd) {
@@ -651,7 +697,7 @@ impl Client {
         let req = CreateRoom {
             game: self.cfg.game.clone(),
             game_version: self.cfg.game_version.clone(),
-            rules: self.cfg.rules.clone(),
+            rules: self.playing_rules.clone(),
             lockfile: o.lockfile,
             max_players: if o.max_players == 0 { 2 } else { o.max_players },
             visibility: o.visibility,
@@ -879,7 +925,7 @@ impl Client {
             game: self.cfg.game.clone(),
             queue: queue.into(),
             game_version: self.cfg.game_version.clone(),
-            rules: self.cfg.rules.clone(),
+            rules: self.playing_rules.clone(),
             ruleset: ruleset.into(),
             candidates: self.candidates(),
         };
@@ -1563,12 +1609,13 @@ fn spawn_service(api: Arc<Api>, cfg: Config, rx: Receiver<Cmd>, tx: Sender<Msg>,
                     Cmd::Heartbeat { room, hb } => match api.heartbeat(&room, &hb) {
                         Ok(info) => {
                             send(Msg::Beat { room });
-                            if hb.spectators.is_some() {
+                            if hb.spectators.is_some() || hb.rules.is_some() {
                                 ev(Event::RoomUpdated(info));
                             }
                         }
                         Err(e) if e.code() == "not_found" => send(Msg::Server(ServerEvent::RoomClosed { room })),
                         Err(e) if hb.spectators.is_some() => ev(err_event("spectators", &e)),
+                        Err(e) if hb.rules.is_some() => ev(err_event("rules", &e)),
                         Err(_) => {}
                     },
                     // Both belong to the player's own server, as friends do.
@@ -1687,7 +1734,14 @@ fn handle_join(tx: &Sender<Msg>, r: Result<JoinResponse>) {
             tx.send(Msg::Joined { joined: j, host })
         }
         Ok(JoinResponse::Knocking { room, .. }) => tx.send(Msg::Event(Event::Knocking { room })),
-        Err(e) => tx.send(Msg::Event(err_event("join", &e))),
+        Err(e) => {
+            // The room plays rules this build does not have: say which, so the
+            // game can fetch a release with them.
+            if let Error::Api { room: Some(r), .. } = &e {
+                let _ = tx.send(Msg::Event(Event::OtherRules { rules: r.rules.clone(), game_version: r.game_version.clone() }));
+            }
+            tx.send(Msg::Event(err_event("join", &e)))
+        }
     };
 }
 

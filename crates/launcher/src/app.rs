@@ -2054,7 +2054,7 @@ impl App {
                 match build_for_rules(&api, &game, rules) {
                     Some(v) => version = v,
                     None => {
-                        if let Some(i) = install::installed(&game).filter(|i| i.rules.as_ref() == Some(rules)) {
+                        if let Some(i) = install::installed(&game).filter(|i| i.rules.contains(rules)) {
                             version = i.version;
                         }
                     }
@@ -2637,10 +2637,10 @@ pub(crate) fn hosts_spectators(desc: &GameDescriptor) -> bool {
 /// the newest the server keeps.
 fn build_for_rules(api: &warpzone_core::api::Api, game: &str, rules: &str) -> Option<String> {
     let current = install::installed(game)?;
-    if current.rules.as_deref() == Some(rules) {
+    if current.rules.iter().any(|r| r == rules) {
         return None;
     }
-    let mut here: Vec<_> = install::installed_versions(game).into_iter().filter(|i| i.rules.as_deref() == Some(rules)).collect();
+    let mut here: Vec<_> = install::installed_versions(game).into_iter().filter(|i| i.rules.iter().any(|r| r == rules)).collect();
     here.sort_by_key(|i| std::cmp::Reverse(i.installed));
     if let Some(i) = here.first() {
         return Some(i.version.clone());

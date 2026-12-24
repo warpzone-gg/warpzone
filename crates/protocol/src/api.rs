@@ -15,6 +15,17 @@ pub struct ErrorBody {
     pub error: String,
     /// Human-readable explanation, safe to show to a player.
     pub message: String,
+    /// A join refused for its rules (`409 conflict`): what the room plays,
+    /// so the game can fetch a release with these rules.
+    #[serde(flatten, default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<RoomRules>,
+}
+
+/// The rules number and version a room plays ([`ErrorBody::room`]).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RoomRules {
+    pub rules: String,
+    pub game_version: String,
 }
 
 // ---------------------------------------------------------------- server info
@@ -357,21 +368,63 @@ pub fn valid_rules(r: &str) -> bool {
     (1..=40).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'+'))
 }
 
-/// Whether a build with `game_version` and `rules` plays together with one
-/// that has `other_version` and `other_rules`: the rules numbers decide when
-/// both sides have one, the exact version otherwise.
-pub fn plays_together(game_version: &str, rules: Option<&str>, other_version: &str, other_rules: Option<&str>) -> bool {
-    match (rules, other_rules) {
-        (Some(a), Some(b)) => a == b,
-        _ => game_version == other_version,
+/// Most rules numbers one build or release may list.
+pub const MAX_RULES: usize = 32;
+
+/// A build's or release's rules numbers: at most [`MAX_RULES`], each
+/// [`valid_rules`]. Empty means none.
+pub fn valid_rules_list(list: &[String]) -> bool {
+    list.len() <= MAX_RULES && list.iter().all(|r| valid_rules(r))
+}
+
+/// The message for a rules number or list that is not [`valid_rules_list`].
+pub const RULES_FORMAT: &str = "rules: at most 32 numbers, each 1-40 characters of letters, digits and . _ - +";
+
+/// Whether a room with `room_version` and rules number `room_rules` is one a
+/// build with `game_version` and the rules numbers `rules` can play in: the
+/// room's number must be one of the build's when both sides have rules, the
+/// exact version decides otherwise.
+pub fn plays_together(room_version: &str, room_rules: Option<&str>, game_version: &str, rules: &[String]) -> bool {
+    match room_rules {
+        Some(r) if !rules.is_empty() => rules.iter().any(|x| x == r),
+        _ => room_version == game_version,
     }
 }
 
 impl RoomInfo {
-    /// Whether a build with `game_version` and `rules` can play in this room
-    /// ([`plays_together`]).
-    pub fn plays_with(&self, game_version: &str, rules: Option<&str>) -> bool {
+    /// Whether a build with `game_version` and the rules numbers `rules` can
+    /// play in this room ([`plays_together`]).
+    pub fn plays_with(&self, game_version: &str, rules: &[String]) -> bool {
         plays_together(&self.game_version, self.rules.as_deref(), game_version, rules)
+    }
+}
+
+/// Serde for a list of rules numbers that also reads a single string (what
+/// clients before 0.3.86 send) and writes one number as a plain string, so
+/// those clients read it too.
+pub mod rules_list {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Repr {
+        One(String),
+        Many(Vec<String>),
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+        Ok(match Option::<Repr>::deserialize(d)? {
+            None => Vec::new(),
+            Some(Repr::One(r)) => vec![r],
+            Some(Repr::Many(l)) => l,
+        })
+    }
+
+    pub fn serialize<S: Serializer>(list: &[String], s: S) -> Result<S::Ok, S::Error> {
+        match list {
+            [one] => s.serialize_str(one),
+            l => s.collect_seq(l),
+        }
     }
 }
 
@@ -410,10 +463,12 @@ pub struct JoinRequest {
     /// Play or watch; servers without the `spectators` feature ignore it.
     #[serde(default)]
     pub role: JoinRole,
-    /// The joining build's rules number: a room with another one refuses it
-    /// (`409`). Without one on either side nothing is checked.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rules: Option<String>,
+    /// The joining build's rules numbers (one string or a list): a room whose
+    /// number is not among them refuses it (`409`, the body naming the room's
+    /// `rules` and `game_version`). Without any, or in a room without one,
+    /// nothing is checked.
+    #[serde(default, with = "rules_list", skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
 }
 
 /// The bytes a further local account signs so that the device it plays on
@@ -463,9 +518,9 @@ pub struct JoinByCode {
     /// As in [`JoinRequest`].
     #[serde(default)]
     pub role: JoinRole,
-    /// As in [`JoinRequest`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rules: Option<String>,
+    /// As in [`JoinRequest`]: a guest who typed a code may send none.
+    #[serde(default, with = "rules_list", skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -573,6 +628,10 @@ pub struct Heartbeat {
     pub spectator_delay_s: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_spectators: Option<u32>,
+    /// The room's rules number from now on (the host picked another game in
+    /// the lobby); left out: unchanged. A ladder match keeps its number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
 }
 
 /// `POST /api/v1/rooms/{id}/kick`
@@ -1327,9 +1386,10 @@ pub struct ReleaseInfo {
     /// This server holds the files, and each asset states its `sha256`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hosted: bool,
-    /// The rules number it was published with (`wz publish --rules`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rules: Option<String>,
+    /// The rules numbers it was published with (`wz publish --rules`): one
+    /// string when there is one, a list otherwise.
+    #[serde(default, with = "rules_list", skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
 }
 
 /// `GET /api/v1/games/{game}/releases`: the hosted releases of a game, newest
@@ -1339,8 +1399,9 @@ pub struct ReleaseEntry {
     pub version: String,
     pub published: String,
     pub prerelease: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rules: Option<String>,
+    /// As in [`ReleaseInfo::rules`].
+    #[serde(default, with = "rules_list", skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
     /// Kept whatever else is published (`wz release pin`).
     #[serde(default)]
     pub pinned: bool,
@@ -1445,10 +1506,11 @@ pub struct FinaliseRequest {
     /// Markdown.
     #[serde(default)]
     pub notes: String,
-    /// Rules number ([`valid_rules`]): releases with the same one play
-    /// together. The newest release of every rules number keeps its files.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rules: Option<String>,
+    /// Rules numbers ([`valid_rules_list`]; one string or a list): a room
+    /// plays with a release when its number is in the list. The newest
+    /// release of every rules number keeps its files.
+    #[serde(default, with = "rules_list", skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
 }
 
 /// Answer to `finalise`.
@@ -1483,6 +1545,36 @@ mod notes_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rules_read_as_a_string_or_a_list_and_one_is_written_as_a_string() {
+        let one: JoinByCode = serde_json::from_str(r#"{"code":"AB","rules":"7"}"#).unwrap();
+        assert_eq!(one.rules, ["7"]);
+        let many: JoinByCode = serde_json::from_str(r#"{"code":"AB","rules":["7","8"]}"#).unwrap();
+        assert_eq!(many.rules, ["7", "8"]);
+        let none: JoinByCode = serde_json::from_str(r#"{"code":"AB","rules":null}"#).unwrap();
+        assert!(none.rules.is_empty());
+        assert!(serde_json::from_str::<JoinByCode>(r#"{"code":"AB"}"#).unwrap().rules.is_empty());
+        assert_eq!(serde_json::to_value(&one).unwrap()["rules"], "7");
+        assert_eq!(serde_json::to_value(&many).unwrap()["rules"], serde_json::json!(["7", "8"]));
+        assert!(serde_json::to_value(&none).unwrap().get("rules").is_none());
+    }
+
+    #[test]
+    fn a_room_plays_with_a_build_that_lists_its_rules_number() {
+        let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(plays_together("1.0", Some("b"), "2.0", &l(&["a", "b"])));
+        assert!(!plays_together("1.0", Some("c"), "1.0", &l(&["a", "b"])));
+        assert!(plays_together("1.0", Some("c"), "1.0", &[]), "no rules: the version");
+        assert!(plays_together("1.0", None, "1.0", &l(&["a"])));
+        assert!(!plays_together("1.0", None, "2.0", &l(&["a"])));
+        assert!(valid_rules_list(&l(&["a", "b.1"])) && !valid_rules_list(&l(&["a b"])) && !valid_rules_list(&vec!["x".to_string(); 33]));
+        let e = ErrorBody { error: "conflict".into(), message: "m".into(), room: Some(RoomRules { rules: "7".into(), game_version: "1.2".into() }) };
+        let v = serde_json::to_value(&e).unwrap();
+        assert_eq!((v["rules"].as_str(), v["game_version"].as_str()), (Some("7"), Some("1.2")));
+        assert_eq!(serde_json::from_value::<ErrorBody>(v).unwrap().room, e.room);
+        assert!(serde_json::from_str::<ErrorBody>(r#"{"error":"x","message":"y"}"#).unwrap().room.is_none());
+    }
 
     #[test]
     fn events_are_tagged() {

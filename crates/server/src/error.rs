@@ -11,13 +11,15 @@ pub struct ApiError {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: String,
+    /// A join refused for its rules: what the room plays.
+    pub room: Option<warpzone_protocol::api::RoomRules>,
 }
 
 pub type ApiResult<T> = Result<Json<T>, ApiError>;
 
 impl ApiError {
     pub fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
-        ApiError { status, code, message: message.into() }
+        ApiError { status, code, message: message.into(), room: None }
     }
     pub fn bad(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, "bad_request", message)
@@ -55,7 +57,7 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(ErrorBody { error: self.code.into(), message: self.message })).into_response()
+        (self.status, Json(ErrorBody { error: self.code.into(), message: self.message, room: self.room })).into_response()
     }
 }
 

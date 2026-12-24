@@ -213,6 +213,7 @@ fn event_parts(e: Event) -> (c_int, u32, u8, u8, Vec<u8>, Value) {
             (33, 0, 0, 0, vec![], json!({ "username": username, "server": server, "online": online, "game": game }))
         }
         Friends(f) => (34, 0, 0, 0, vec![], json!(f)),
+        OtherRules { rules, game_version } => (35, 0, 0, 0, vec![], json!({ "rules": rules, "game_version": game_version })),
     }
 }
 
@@ -336,17 +337,27 @@ pub unsafe extern "C" fn wz_set_spectators(c: *mut WzClient, who: *const c_char,
     }
 }
 
-/// The build's rules number for the next host, join and queue; NULL: none
-/// (the exact game_version decides).
+/// The build's rules numbers, separated by commas, for the next host, join
+/// and queue; NULL or "": none (the exact game_version decides).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wz_set_rules(c: *mut WzClient, rules: *const c_char) {
     let c = client!(c);
-    let r = unsafe { s(rules) };
-    if r.is_some_and(|r| !warpzone_protocol::api::valid_rules(r)) {
-        set_error("rules is 1-40 characters of letters, digits and . _ - +");
+    let list: Vec<String> = unsafe { s(rules) }.unwrap_or("").split(',').map(str::trim).filter(|r| !r.is_empty()).map(String::from).collect();
+    if !warpzone_protocol::api::valid_rules_list(&list) {
+        set_error(warpzone_protocol::api::RULES_FORMAT);
         return;
     }
-    c.inner.set_rules(r);
+    c.inner.set_rules(list);
+}
+
+/// Which of the build's rules numbers it plays now; the host's room follows.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_select_rules(c: *mut WzClient, rules: *const c_char) {
+    let c = client!(c);
+    match unsafe { s(rules) } {
+        Some(r) if c.inner.rules().iter().any(|x| x == r) => c.inner.select_rules(r),
+        _ => set_error("not one of the build's rules numbers (wz_set_rules)"),
+    }
 }
 
 /// The newest release of `game` with rules number `rules` whose files the

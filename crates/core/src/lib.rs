@@ -152,7 +152,13 @@ pub fn server_url() -> String {
 pub enum Error {
     /// The server answered with an error body.
     #[error("{message}")]
-    Api { status: u16, code: String, message: String },
+    Api {
+        status: u16,
+        code: String,
+        message: String,
+        /// A join refused for its rules: what the room plays.
+        room: Option<warpzone_protocol::api::RoomRules>,
+    },
     #[error("network: {0}")]
     Network(String),
     #[error("{0}")]

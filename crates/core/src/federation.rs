@@ -166,6 +166,7 @@ pub(crate) fn check_server_key(api: &Api, server_key: &str) -> Result<()> {
             status: 403,
             code: "unproven_server".into(),
             message: format!("{} cannot prove its server key; not logging in there", api.base()),
+            room: None,
         });
     }
     Ok(())
@@ -225,6 +226,7 @@ pub fn locate_code(home: &Api, code: &str) -> Result<Option<RoomRef>> {
             status: 409,
             code: "ambiguous".into(),
             message: format!("several servers have the code {code} ({}); add the server: {code}@<server>", servers.join(", ")),
+            room: None,
         });
     }
     Ok(elsewhere.into_iter().next())

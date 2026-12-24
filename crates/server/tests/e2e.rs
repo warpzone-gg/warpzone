@@ -1790,3 +1790,65 @@ fn the_ladder_matches_by_rules_number() {
     assert_eq!(room.rules.as_deref(), Some("3"));
     assert!(room.ranked);
 }
+
+#[test]
+fn a_build_lists_several_rules_numbers_and_the_host_changes_the_rooms() {
+    let s = start();
+    let (host, guest, typist, other) =
+        (Http::registered(&s, "ListHost"), Http::registered(&s, "ListGuest"), Http::registered(&s, "CodeTypist"), Http::registered(&s, "OldBuild"));
+    let anon = Http::anonymous(&s);
+    let created = host.host(serde_json::json!({ "game": "demo", "game_version": "2.0.0", "rules": "s2", "max_players": 4, "entry": "code" }));
+    let id = created["room"]["id"].as_str().unwrap().to_string();
+    let code = created["code"].as_str().unwrap().to_string();
+
+    // The list: a room plays with every build whose list has its number.
+    let listed = |q: &str| anon.get(&format!("/rooms?{q}")).1.as_array().unwrap().len();
+    assert_eq!(listed("version=1.9.0&rules=s1,s2,w"), 1);
+    assert_eq!(listed("rules=s1,s2"), 1);
+    assert_eq!(listed("version=2.0.0&rules=s1,w"), 0);
+
+    // A guest whose build does not list it learns what the room plays.
+    let (st, e) = other.post("/join", serde_json::json!({ "code": code, "rules": ["s1", "w"] }));
+    assert_eq!((st, e["error"].as_str(), e["rules"].as_str(), e["game_version"].as_str()), (409, Some("conflict"), Some("s2"), Some("2.0.0")), "{e}");
+    let (st, j) = guest.post(&format!("/rooms/{id}/join"), serde_json::json!({ "code": code, "rules": ["s1", "s2", "w"] }));
+    assert_eq!((st, j["status"].as_str()), (200, Some("joined")), "{j}");
+    // A single string still works (clients before the lists).
+    let (st, j) = other.post("/join", serde_json::json!({ "code": code, "rules": "s2" }));
+    assert_eq!((st, j["status"].as_str()), (200, Some("joined")), "{j}");
+    assert_eq!(host.post(&format!("/rooms/{id}/leave"), serde_json::json!({})).0 / 100, 2);
+
+    // The host picks another game in the lobby: the room's number follows.
+    let created = host.host(serde_json::json!({ "game": "demo", "game_version": "2.0.0", "rules": "s2", "max_players": 4, "entry": "code" }));
+    let (id, code) = (created["room"]["id"].as_str().unwrap().to_string(), created["code"].as_str().unwrap().to_string());
+    let (st, info) = host.post(&format!("/rooms/{id}/heartbeat"), serde_json::json!({ "rules": "w" }));
+    assert_eq!((st, info["rules"].as_str()), (200, Some("w")), "{info}");
+    assert_eq!(host.post(&format!("/rooms/{id}/heartbeat"), serde_json::json!({ "rules": "no spaces" })).0, 400);
+    assert_eq!(host.post(&format!("/rooms/{id}/heartbeat"), serde_json::json!({ "metadata": {} })).1["rules"], "w", "left out: unchanged");
+    // Typing a code without knowing the game: no rules, nothing is checked.
+    let (st, j) = typist.post("/join", serde_json::json!({ "code": code }));
+    assert_eq!((st, j["status"].as_str(), j["room"]["rules"].as_str()), (200, Some("joined"), Some("w")), "{j}");
+}
+
+#[test]
+fn a_refused_join_tells_the_game_which_rules_the_room_plays() {
+    let s = start();
+    let mut host = client(&s, "EvHost");
+    host.set_rules(["a", "b"]);
+    assert_eq!(host.playing_rules(), Some("a"));
+    host.select_rules("b");
+    wait_ready(&mut host);
+    host.host(warpzone_core::client::HostOptions { max_players: 4, entry: warpzone_protocol::api::Entry::Code, ..Default::default() });
+    let code = wait(&mut [&mut host], 0, 15, |e| match e {
+        Event::RoomHosted { code, .. } => code.clone(),
+        _ => None,
+    });
+    let mut guest = client(&s, "EvGuest");
+    guest.set_rules(["a", "c"]);
+    wait_ready(&mut guest);
+    guest.join_code(&code);
+    let (rules, version) = wait(&mut [&mut guest], 0, 15, |e| match e {
+        Event::OtherRules { rules, game_version } => Some((rules.clone(), game_version.clone())),
+        _ => None,
+    });
+    assert_eq!((rules.as_str(), version.as_str()), ("b", "1.0.0"));
+}

@@ -3,6 +3,31 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.86
+
+- One release can hold several games, each with rules of its own: a change in
+  one of them no longer separates the players of the others, and typing a
+  room's code finds the right build by itself.
+
+### Under the hood
+
+- Rules numbers as lists: `rules` takes a string or a list (up to 32) in
+  `FinaliseRequest`, `ReleaseInfo`, `ReleaseEntry`, `JoinRequest`,
+  `JoinByCode`, the launcher's `Installed` and `Config`; one number is still
+  written as a plain string, so older clients read it. Rooms, queue entries
+  and replays keep one number; a build plays in a room when the room's number
+  is in its list. Kept releases: the newest release of every number in any
+  list. `wz publish --rules A --rules B`.
+- `Heartbeat.rules`: the host changes the room's number (another game picked
+  in the lobby; not in a ladder match). `GET /rooms?rules=a,b`.
+- A join refused for its rules (`409 conflict`) names the room's `rules` and
+  `game_version` in the body (`ErrorBody.room`); a code join without rules is
+  not checked. Server feature `rules_lists`.
+- Core: `Client::set_rules(list)` (`Some("7")` still works),
+  `Client::select_rules`, `Client::playing_rules`, `Event::OtherRules`,
+  `Error::Api.room`. C: `wz_set_rules` takes a comma-separated list,
+  `wz_select_rules`, `WZ_EVENT_OTHER_RULES` (35).
+
 ## 0.3.85
 
 - Games that release often can let neighbouring versions play together: when
