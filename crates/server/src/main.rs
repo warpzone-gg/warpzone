@@ -306,6 +306,16 @@ async fn release_version(State(s): State<AppState>, Path((id, version)): Path<(S
     hosted::release_of(&s, &key, &version).map(|r| Json(access::localize_release(&s, r)))
 }
 
+/// The hosted releases of a game, newest first, with what is kept of each.
+async fn release_list(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Vec<warpzone_protocol::api::ReleaseEntry>> {
+    let key = match id.as_str() {
+        "launcher" => releases::LAUNCHER.to_string(),
+        "launcher-beta" => releases::LAUNCHER_BETA.to_string(),
+        _ => release_key(&s, &id)?,
+    };
+    Ok(Json(hosted::list(&s.cfg.data_dir, &key)))
+}
+
 async fn changelog(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Vec<ChangelogEntry>> {
     let key = release_key(&s, &id)?;
     Ok(Json(s.changelogs.read().unwrap().get(&key).cloned().unwrap_or_default()))
@@ -371,6 +381,7 @@ pub fn router(state: AppState) -> Router {
         .route("/renames", get(renames))
         .route("/games/{game}", get(game))
         .route("/games/{game}/release", get(release))
+        .route("/games/{game}/releases", get(release_list))
         .route("/games/{game}/releases/{version}", get(release_version))
         .route("/games/{game}/changelog", get(changelog))
         .route("/games/{game}/tile", get(tiles::get))
@@ -458,6 +469,7 @@ pub fn router(state: AppState) -> Router {
         .route("/publish/{game}/tile", put(hosted::put_tile).delete(hosted::delete_tile).layer(DefaultBodyLimit::disable()))
         .route("/publish/{game}/{version}/finalise", post(hosted::finalise))
         .route("/publish/{game}/{version}/notes", put(hosted::put_notes))
+        .route("/publish/{game}/{version}/pin", post(hosted::pin))
         .route("/publish/{game}/{version}/{asset}", put(hosted::put_asset).layer(DefaultBodyLimit::disable()))
         .merge(federation::api_router())
         .route_layer(axum::middleware::from_fn(error::with_route))

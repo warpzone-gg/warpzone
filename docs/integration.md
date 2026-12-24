@@ -384,8 +384,38 @@ wz_join_code(wz, "K7QM3X");
 ```
 
 `RoomInfo` carries `name`, `players`/`max_players`, `audience`, `metadata`,
-`game_version`, `lockfile` and `entry`. Show the audience; filter out rooms
-whose `game_version` you cannot play.
+`game_version`, `rules`, `lockfile` and `entry`. Show the audience; filter out
+rooms you cannot play: with a [rules number](#rules-numbers) on both sides
+those with other `rules`, otherwise those with another `game_version`.
+
+### Rules numbers
+
+A game that releases often, mostly without touching its simulation, need not
+split its players by version. Give every release a **rules number**: a short
+opaque string (1–40 of `A-Z a-z 0-9 . _ - +`) that changes only when the
+simulation or the network messages do. Builds with the same rules number play
+together whatever their `game_version`.
+
+```c
+wz_set_rules(wz, "4");           /* once, after wz_create; the same as wz publish --rules 4 */
+```
+
+From then on `wz_host`, `wz_join*` and `wz_queue` send it; the room list has it
+as `RoomInfo.rules`; a room with another rules number refuses the join
+(`WZ_EVENT_ERROR`, code `conflict`); the ladder matches players by it (and the
+match room carries it); replay headers have a `rules` field
+([replays](#replays)). Without a rules number on either side the exact
+`game_version` decides, as before. Rust: `Client::set_rules`,
+`warpzone_protocol::api::plays_together`, `RoomInfo::plays_with`.
+
+Publish each release with it (`wz publish … --rules 4`): the server keeps the
+newest release of every rules number ([hosted
+releases](descriptors.md#hosted-releases)), and the launcher, joining or
+watching a room with other rules, starts an installed build with the room's
+rules or fetches the newest kept one beside the current build. A game asks
+itself with `wz_release_for_rules(game, rules, server)` (`ReleaseEntry` JSON or
+`null`; Rust `Api::release_for_rules`). Seasons are calendar seasons and do not
+depend on a version: a new release with the same rules changes nothing there.
 
 The list includes public rooms of **other Warpzone servers**
 ([federation](federation.md)): those have `"server": "<url>"` — show it
@@ -583,8 +613,9 @@ signature and keeps them with the room member, so the room (`RoomInfo.
 local_players`) — and the ladder — knows every human at the machine
 ([api](api.md#rooms), "Local players"). Kit games:
 `HomeAccounts::name_local_players(&mut client, &seats, my_machine)` on every
-seat event does all of it (registered accounts of this server, once each). Rooms take 16 or more devices
-(`limits.max_room_players`); local players do not count against it.
+seat event does all of it (registered accounts of this server, once each). Rooms take up to the
+descriptor's `rooms.max_players` devices (at most 256), bounded by the server's
+`limits.max_room_players` (64 by default, 256 on warpzone.gg); local players do not count against it.
 
 Rust: [`warpzone_core::accounts::Accounts`](../crates/core/src/accounts.rs)
 (`list`, `create`, `link`, `rename`, `register`/`reconcile`, `remove`,

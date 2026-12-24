@@ -93,9 +93,13 @@ Games:
   uninstall <game>               remove an installed game
 
 Publishing to a server that hosts releases (token in WARPZONE_PUBLISH_TOKEN):
-  publish <game> <version> [--prerelease] [--name N] [--notes FILE] [--descriptor FILE] [--art FILE] <assets...>
+  publish <game> <version> [--prerelease] [--name N] [--notes FILE] [--descriptor FILE] [--art FILE] [--rules R] <assets...>
                                  upload a release; <game> is @launcher for the launcher
                                  itself (@launcher-beta: its beta channel). A finished version never changes.
+                                 --rules: its rules number (builds with the same one play together)
+  releases <game>                every hosted release: rules number, pinned, kept files and their size
+  release pin|unpin <game> <version>
+                                 keep a release's files whatever is published after it, or let them go
   notes <game> <version> <FILE>  replace the player-facing release notes of a published version
   tile <game> <FILE>|--remove    the game's library tile in every launcher (PNG or JPEG,
                                  portrait 2:3); never shown on the website
@@ -190,13 +194,20 @@ fn publish_cmd(server: &str, a: &[String]) {
             }
             "--descriptor" => rel.descriptor = Some(PathBuf::from(value("a file"))),
             "--art" => rel.art = Some(PathBuf::from(value("a file"))),
+            "--rules" => {
+                let r = value("a rules number");
+                if !warpzone_protocol::api::valid_rules(&r) {
+                    die("--rules is 1-40 characters of letters, digits and . _ - +");
+                }
+                rel.rules = Some(r);
+            }
             s if s.starts_with("--") => die(&format!("unknown option {s}; see `wz help`")),
             _ if positional.len() < 2 => positional.push(x.clone()),
             _ => assets.push(PathBuf::from(x)),
         }
     }
     if positional.len() < 2 || assets.is_empty() {
-        die("usage: wz publish <game> <version> [--prerelease] [--name N] [--notes FILE] [--descriptor FILE] [--art FILE] <assets...>");
+        die("usage: wz publish <game> <version> [--prerelease] [--name N] [--notes FILE] [--descriptor FILE] [--art FILE] [--rules R] <assets...>");
     }
     let (game, version) = (&positional[0], &positional[1]);
     let done = ok(publish::publish(server, token.trim(), game, version, &rel, &assets, &mut |line| eprintln!("{line}")));
@@ -314,6 +325,36 @@ fn main() {
             }
         }
         "publish" => publish_cmd(&server, a),
+        "releases" => {
+            let list = ok(api(&server).releases(arg(a, 1, "game")));
+            let mut total = 0;
+            for r in &list {
+                total += r.bytes;
+                println!(
+                    "{:<20} {:<10} rules {:<10} {:<7} {}",
+                    r.version,
+                    r.published.get(..10).unwrap_or(""),
+                    r.rules.as_deref().unwrap_or("-"),
+                    if r.pinned { "pinned" } else { "" },
+                    if r.kept { format!("{} MB", r.bytes.div_ceil(1024 * 1024)) } else { "notes only".to_string() }
+                );
+            }
+            println!("{} releases, {} MB kept", list.len(), total.div_ceil(1024 * 1024));
+        }
+        "release" => {
+            let token = std::env::var("WARPZONE_PUBLISH_TOKEN").unwrap_or_default();
+            if token.trim().is_empty() {
+                die("WARPZONE_PUBLISH_TOKEN is not set");
+            }
+            let pinned = match arg(a, 1, "pin or unpin") {
+                "pin" => true,
+                "unpin" => false,
+                x => die(&format!("wz release {x}: pin or unpin")),
+            };
+            let (game, version) = (arg(a, 2, "game"), arg(a, 3, "version"));
+            let r = ok(warpzone_core::publish::pin(&server, token.trim(), game, version, pinned));
+            println!("{game} {}: {}, {}", r.version, if r.pinned { "pinned" } else { "not pinned" }, if r.kept { "files kept" } else { "only its notes are kept" });
+        }
         "notes" => {
             let token = std::env::var("WARPZONE_PUBLISH_TOKEN").unwrap_or_default();
             if token.trim().is_empty() {

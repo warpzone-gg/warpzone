@@ -206,6 +206,10 @@ pub struct LimitsConfig {
     pub max_friends: u32,
     /// Friend requests one account may send per hour.
     pub friend_requests_per_hour: u32,
+    /// Files of older hosted releases kept per game for their rules number
+    /// (the newest release of each), MB; the oldest go first. The newest
+    /// release and pinned ones do not count against it.
+    pub kept_releases_mb_per_game: u64,
 }
 
 impl Default for LimitsConfig {
@@ -229,6 +233,7 @@ impl Default for LimitsConfig {
             replay_store_gb: 10,
             max_friends: 200,
             friend_requests_per_hour: 20,
+            kept_releases_mb_per_game: 2048,
         }
     }
 }

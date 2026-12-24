@@ -1964,7 +1964,15 @@ impl App {
                     });
                 }
             };
-            let mut result = api.join_room(&id, &req).map(|r| matches!(r, JoinResponse::Joined(_)));
+            // The room's rules number, once in: a build with other rules fetches one with these.
+            let mut rules = None;
+            let mut result = api.join_room(&id, &req).map(|r| match r {
+                JoinResponse::Joined(j) => {
+                    rules = j.room.rules;
+                    true
+                }
+                _ => false,
+            });
             if let Ok(false) = result {
                 // Knocking: wait for the host (up to five minutes).
                 let waiting = Instant::now();
@@ -1975,7 +1983,10 @@ impl App {
                         Ok(r) => {
                             after = r.next;
                             if let Some(ok) = r.events.iter().find_map(|e| match &e.event {
-                                ServerEvent::KnockResult { room, accepted, .. } if *room == id => Some(*accepted),
+                                ServerEvent::KnockResult { room, accepted, joined } if *room == id => {
+                                    rules = joined.as_ref().and_then(|j| j.room.rules.clone());
+                                    Some(*accepted)
+                                }
                                 _ => None,
                             }) {
                                 result = if ok { Ok(true) } else { Err(warpzone_core::Error::Other(t("lc-join-declined"))) };
@@ -1989,12 +2000,16 @@ impl App {
             if result.is_ok() {
                 let _ = api.leave_room(&id);
             }
+            let build = rules.and_then(|r| build_for_rules(&api, &gid, &r));
             Box::new(move |app: &mut App| {
                 app.join_status = None;
                 match result {
                     Ok(_) => {
                         let args = app.join_args(&gid, &rid, account.as_deref());
-                        app.launch_with(&gid, args);
+                        match build {
+                            Some(version) => app.launch_build(&gid, &version, args, Vec::new(), None),
+                            None => app.launch_with(&gid, args),
+                        }
                     }
                     Err(e) => app.toast(tr!("lc-join-failed", error = e.to_string())),
                 }
@@ -2029,10 +2044,22 @@ impl App {
     /// Watch a room: ask the server, then start the build it is played with,
     /// which joins as a spectator (`WARPZONE_SPECTATE`, as `warpzone_core::launch` reads it).
     pub fn watch(&mut self, r: &RoomInfo) {
-        let (api, rid, game, version, lockfile) =
+        let (api, rid, game, mut version, lockfile) =
             (self.api.clone(), warpzone_core::federation::room_ref(r), r.game.clone(), r.game_version.clone(), r.lockfile.clone());
+        let rules = r.rules.clone();
         self.join_status = Some(t("lc-joining"));
         self.jobs.run(move || {
+            // Any build with the room's rules number plays it, the current one first.
+            if let Some(rules) = &rules {
+                match build_for_rules(&api, &game, rules) {
+                    Some(v) => version = v,
+                    None => {
+                        if let Some(i) = install::installed(&game).filter(|i| i.rules.as_ref() == Some(rules)) {
+                            version = i.version;
+                        }
+                    }
+                }
+            }
             let r = warpzone_core::federation::api_for(&api, &rid).and_then(|(api, id)| {
                 let joined = api.watch_room(&id, None, None, Vec::new());
                 if joined.is_ok() {
@@ -2602,6 +2629,23 @@ pub(crate) fn rooms_for(api: &Api) -> warpzone_core::Result<Vec<RoomInfo>> {
 /// would get no stream (2026-11-10).
 pub(crate) fn hosts_spectators(desc: &GameDescriptor) -> bool {
     desc.tier >= 2 && desc.features.as_ref().is_some_and(|f| f.supports("spectators"))
+}
+
+/// The version to start for a room with rules number `rules`: `None` when the
+/// current build has it (or the room's rules are unknown to every release, so
+/// the current build is the best guess); else an installed build with it, else
+/// the newest the server keeps.
+fn build_for_rules(api: &warpzone_core::api::Api, game: &str, rules: &str) -> Option<String> {
+    let current = install::installed(game)?;
+    if current.rules.as_deref() == Some(rules) {
+        return None;
+    }
+    let mut here: Vec<_> = install::installed_versions(game).into_iter().filter(|i| i.rules.as_deref() == Some(rules)).collect();
+    here.sort_by_key(|i| std::cmp::Reverse(i.installed));
+    if let Some(i) = here.first() {
+        return Some(i.version.clone());
+    }
+    api.release_for_rules(game, rules).ok().flatten().map(|r| r.version)
 }
 
 /// See [`App::watch_state`].
@@ -5823,6 +5867,7 @@ mod tests {
             id: "r".into(),
             game: "g".into(),
             game_version: "1".into(),
+            rules: None,
             name: "n".into(),
             host: "h".into(),
             players: 1,

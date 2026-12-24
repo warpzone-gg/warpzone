@@ -72,7 +72,8 @@ client library does this transparently). Limit: `logins_per_ip_per_minute`.
 | GET | `/games/{game}/tile` | the server's launcher-only tile (PNG or JPEG), `404` without one. `/games` and `/games/{game}` name it as `tile` (a short hash of the image) for clients from 0.3.7; the website never links it |
 | GET | `/games/{game}/changelog` | `[ChangelogEntry]`: recent releases, newest first, with Markdown notes |
 | GET | `/games/{game}/updates?current=<version>` | `UpdateInfo`: `update_available`, `latest`, `changes` newer than `current` |
-| GET | `/games/{game}/releases/{version}` | `ReleaseInfo` of one exact version of a hosted game, whatever is newest |
+| GET | `/games/{game}/releases` | `[ReleaseEntry]` of a hosted game, newest first: `{"version", "published", "prerelease", "rules"?, "pinned", "kept", "bytes"}` — `kept`: its files can still be downloaded, `bytes` what they take |
+| GET | `/games/{game}/releases/{version}` | `ReleaseInfo` of one exact version of a hosted game, whatever is newest; `rules` when it was published with a rules number |
 | GET | `/releases/{game}/{version}/{asset}` | a hosted file: `Range` (one range), `ETag`, `x-warpzone-sha256`; only assets of a finalised release |
 
 The release cache refreshes every 15 minutes from GitHub. Hosted games
@@ -105,7 +106,8 @@ for any other `{game}`, and for the launcher, it is a wrong token (`401`).
 | PUT | `/publish/{game}/achievements/{id}/icon` | an achievement's icon, a PNG or JPEG up to 512 KiB, for an `{id}` the game's descriptor lists (`404` otherwise): `games_dir/achievement-icons/<game>/<id>.img`. `wz publish --descriptor` sends every relative `icon` found next to the descriptor |
 | PUT, DELETE | `/publish/{game}/tile` | the launcher-only library tile: a PNG or JPEG up to 4 MiB (portrait 2:3), `games_dir/tiles/<game>.img`; any catalog game, hosted or not. Answers `{game, size, tile}`. `wz tile <game> <file>` / `--remove` |
 | PUT | `/publish/{game}/{version}/{asset}` | one file, streamed to disk, up to 1 GiB (`413`). `x-warpzone-sha256` is optional: the upload fails if the hash differs. Answers `{name, size, sha256}`. Replaces an earlier upload of that name until finalised |
-| POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes}`: the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. The files of every older version are deleted then (their notes stay in the changelog; [hosted releases](descriptors.md#hosted-releases)) |
+| POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes, rules?}`: the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. `rules`: its [rules number](integration.md#rules-numbers). The files of older versions no longer needed are deleted then (their notes stay in the changelog; [hosted releases](descriptors.md#hosted-releases)) |
+| POST | `/publish/{game}/{version}/pin` | `{"pinned": bool}`: keep this release's files whatever is published after it, or let them go. Answers its `ReleaseEntry`; `409` when its files are gone already |
 
 `{version}` is semver, `{asset}` 1–128 of `A-Z a-z 0-9 . _ + -`, without a leading
 dot or `..`. `finalise` needs an asset that matches a platform of the descriptor
@@ -118,9 +120,9 @@ Everything is kept under `data_dir/releases/<game>/<version>/`.
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | POST | `/rooms` | 👤 | `CreateRoom` → `CreatedRoom` `{"room", "code", "invite", "link"?, "session"}`; `link` = the invite naming this server (`warpzone://join/<server>/<room>#<secret>`, servers with federation) |
-| GET | `/rooms?game=&language=&skill=&style=&has_space=true&friends=true&federated=true` | optional | public rooms, newest first; with `friends=true` (👤) also the friends-only rooms of your friends and your own, mixed in by age; with `federated=true` followed by the public rooms of other servers, each with `"server": "<url>"` ([federation](federation.md#rooms-across-servers)) |
+| GET | `/rooms?game=&language=&skill=&style=&has_space=true&friends=true&federated=true&version=&rules=` | optional | public rooms, newest first; `version` (with the build's `rules`, if it has a rules number) keeps the rooms that build can play in, `rules` alone the rooms with that rules number; with `friends=true` (👤) also the friends-only rooms of your friends and your own, mixed in by age; with `federated=true` followed by the public rooms of other servers, each with `"server": "<url>"` ([federation](federation.md#rooms-across-servers)) |
 | GET | `/rooms/{id}?s=<secret>` | optional | a room: public, member, or with the invite secret; a friends-only room for its host's friends |
-| POST | `/rooms/{id}/join` | 👤 | `{"code"?, "invite"?, "candidates": [...], "local_players"?: [LocalPlayer], "role"?: "player" \| "spectator"}` → `JoinResponse` |
+| POST | `/rooms/{id}/join` | 👤 | `{"code"?, "invite"?, "candidates": [...], "local_players"?: [LocalPlayer], "role"?: "player" \| "spectator", "rules"?}` → `JoinResponse`; `409` when the room and the joining build both have a rules number and they differ |
 | POST | `/join` | 👤 | `{"code", "candidates", "local_players"?, "role"?}` — join by code alone |
 | POST | `/rooms/{id}/local_players` | 👤 member | `{"local_players": [LocalPlayer]}` → `RoomInfo` — names this device's further players again once the room is up (replaces the list; checked like a join's); feature `local_players_update` |
 | POST | `/rooms/{id}/knocks/{knock}` | 👤 host | `{"accept": bool}` |
@@ -134,7 +136,7 @@ Everything is kept under `data_dir/releases/<game>/<version>/`.
 
 ```json
 {
-  "game": "gtetrinet-ng", "game_version": "0.3.0",
+  "game": "gtetrinet-ng", "game_version": "0.3.0", "rules": "12",
   "max_players": 4,
   "visibility": "public | unlisted | friends",
   "entry": "open | code | approve",
@@ -161,8 +163,9 @@ key over `"warpzone-local-player-v1\n" + server_key + "\n" + <joining device
 key> + "\n" + issued`. Valid for 24 hours, only for that device and server;
 at most 16. A bad signature or a key that is not on the account is `403`;
 the joining account itself and repeats are ignored. Local players do not
-count against `max_players` (which counts devices; up to
-`limits.max_room_players`, 64 by default). Servers without the feature ignore
+count against `max_players` (which counts devices; up to the descriptor's
+`rooms.max_players`, at most 256, and the server's `limits.max_room_players`,
+64 by default). Servers without the feature ignore
 the field.
 
 **Spectators** (feature `spectators`): `spectators` decides who may watch
@@ -258,7 +261,7 @@ A poll of this route also tells friends you are online ([presence](#friends)).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/ladder/queue` | 👤 | `{"game", "queue", "game_version", "ruleset": "stock" \| <lockfile hash>, "candidates"}` → `QueueStatus` |
+| POST | `/ladder/queue` | 👤 | `{"game", "queue", "game_version", "rules"?, "ruleset": "stock" \| <lockfile hash>, "candidates"}` → `QueueStatus`. Players are matched with the same `rules` number, or without one with the same `game_version`; the match room carries the `rules` |
 | GET | `/ladder/queue` | 👤 | `QueueStatus` |
 | DELETE | `/ladder/queue` | 👤 | leave the queue |
 | GET | `/matches/{id}` | — | `MatchInfo`: teams with ratings before/after, state |

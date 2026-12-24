@@ -739,6 +739,7 @@ fn room_matches(q: &crate::rooms::RoomQuery, r: &RoomInfo) -> bool {
         && q.skill.is_none_or(|s| r.audience.skill == s)
         && q.style.is_none_or(|s| r.audience.style == s)
         && (!q.has_space || r.players < r.max_players)
+        && q.playable(&r.game_version, r.rules.as_deref())
 }
 
 /// A room another server listed, made safe to show: nothing it wrote reaches
@@ -751,6 +752,9 @@ fn sanitize_room(state: &crate::state::State, server: &str, mut r: RoomInfo) -> 
     }
     if r.game_version.is_empty() || r.game_version.len() > 40 || r.game_version.chars().any(|c| c.is_control()) {
         return None;
+    }
+    if r.rules.as_deref().is_some_and(|x| !warpzone_protocol::api::valid_rules(x)) {
+        r.rules = None;
     }
     // A plain name is this server's player; a guest keeps the home its
     // server verified. Either way the listing says which server vouches.

@@ -70,6 +70,7 @@ fn fetch(install: &Install) -> Result<(Option<ReleaseInfo>, Vec<ChangelogEntry>)
             assets: out,
             checksums,
             hosted: false,
+            rules: None,
         }),
         history,
     ))
@@ -84,11 +85,12 @@ pub async fn refresh(state: &AppState) {
         jobs.push((LAUNCHER_BETA.to_string(), l.clone()));
     }
     let (data_dir, public_url) = (state.cfg.data_dir.clone(), state.cfg.public_url.clone());
+    let budget = state.cfg.limits.kept_releases_mb_per_game.saturating_mul(1024 * 1024);
     let results = tokio::task::spawn_blocking(move || {
         jobs.into_iter()
             .map(|(id, i)| {
                 if i.hosted {
-                    crate::hosted::prune(&data_dir, &id, &i);
+                    crate::hosted::prune(&data_dir, &id, &i, budget);
                 }
                 let r = if i.hosted { Ok(crate::hosted::load(&data_dir, &public_url, &id, &i)) } else { fetch(&i) };
                 (id, r)

@@ -14,7 +14,10 @@
 //! nicht so viel Platz verbraucht wird. Das Change Log muss aber weiterhin
 //! mindestens die letzten 10 Releases abdecken"): [`prune`] deletes the
 //! assets of every older one and keeps its `release.json`, so its notes stay
-//! in the changelog. A finalised release still cannot change. Publishing takes a Bearer token
+//! in the changelog. Kept as well: every pinned release (`wz release pin`), and
+//! the newest release of each rules number (`wz publish --rules`) within
+//! `limits.kept_releases_mb_per_game`, so a room, a replay or a season of an
+//! older build with other rules can still fetch it. A finalised release still cannot change. Publishing takes a Bearer token
 //! (`publish_token_file`) and no account: it is for build scripts, not players.
 //! Uploads stream to disk. The server may be a small machine, and nothing here
 //! holds a whole asset in memory or assumes 64-bit `usize`.
@@ -37,7 +40,7 @@ use std::path::{Path as FsPath, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
-use warpzone_protocol::api::{AssetInfo, ChangelogEntry, FinaliseRequest, PublishResult, PublishedAsset, ReleaseInfo};
+use warpzone_protocol::api::{AssetInfo, ChangelogEntry, FinaliseRequest, PinRequest, PublishResult, PublishedAsset, ReleaseEntry, ReleaseInfo};
 use warpzone_protocol::descriptor::{Install, glob_match};
 use warpzone_protocol::mods::parse_version;
 use warpzone_protocol::names::valid_game_id;
@@ -77,6 +80,18 @@ struct Stored {
     /// Its files are gone ([`prune`]): only the notes are left.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pruned: bool,
+    /// The rules number it was published with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rules: Option<String>,
+    /// Kept whatever is published after it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pinned: bool,
+}
+
+impl Stored {
+    fn bytes(&self) -> u64 {
+        self.assets.values().map(|a| a.size).sum()
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -162,7 +177,24 @@ fn release_info(public_url: &str, key: &str, version: &str, install: &Install, s
         checksums: None,
         notes: s.notes.clone(),
         hosted: true,
+        rules: s.rules.clone(),
     }
+}
+
+/// Every finalised release of `key`, newest first, with what is kept of it.
+pub fn list(data_dir: &FsPath, key: &str) -> Vec<ReleaseEntry> {
+    versions(data_dir, key)
+        .into_iter()
+        .map(|(_, v, s)| ReleaseEntry {
+            version: v,
+            published: s.published.clone(),
+            prerelease: s.prerelease,
+            rules: s.rules.clone(),
+            pinned: s.pinned,
+            kept: !s.pruned,
+            bytes: if s.pruned { 0 } else { s.bytes() },
+        })
+        .collect()
 }
 
 /// Every finalised version under `key`, newest first.
@@ -199,17 +231,40 @@ pub fn load(data_dir: &FsPath, public_url: &str, key: &str, install: &Install) -
     (latest, history)
 }
 
-/// Delete the files of every finalised release of `key` but the newest and
-/// the one [`load`] serves (the newest stable when prereleases do not
-/// count); their `release.json` stays, notes and all, for the changelog.
+/// The versions of `list` (newest first) whose files stay: the newest, the
+/// one [`load`] serves (the newest stable when prereleases do not count), the
+/// pinned ones, and the newest of every other rules number as long as those
+/// together fit in `budget` bytes (newer ones first).
+fn kept(list: &[(semver::Version, String, Stored)], install: &Install, budget: u64) -> std::collections::HashSet<String> {
+    let mut keep = std::collections::HashSet::new();
+    keep.extend(list.first().map(|(_, v, _)| v.clone()));
+    keep.extend(list.iter().find(|(_, _, s)| install.prerelease || !s.prerelease).map(|(_, v, _)| v.clone()));
+    keep.extend(list.iter().filter(|(_, _, s)| s.pinned && !s.pruned).map(|(_, v, _)| v.clone()));
+    let mut rules_done: std::collections::HashSet<&str> = list.iter().filter(|(_, v, _)| keep.contains(v)).filter_map(|(_, _, s)| s.rules.as_deref()).collect();
+    let mut used = 0u64;
+    for (_, v, s) in list {
+        let Some(r) = s.rules.as_deref() else { continue };
+        if s.pruned || !rules_done.insert(r) {
+            continue;
+        }
+        used = used.saturating_add(s.bytes());
+        if used > budget {
+            break;
+        }
+        keep.insert(v.clone());
+    }
+    keep
+}
+
+/// Delete the files of every finalised release of `key` that is not [`kept`];
+/// their `release.json` stays, notes and all, for the changelog.
 /// Unfinished uploads are left alone. Returns the bytes freed.
-pub fn prune(data_dir: &FsPath, key: &str, install: &Install) -> u64 {
+pub fn prune(data_dir: &FsPath, key: &str, install: &Install, budget: u64) -> u64 {
     let list = versions(data_dir, key);
-    let newest = list.first().map(|(_, v, _)| v.clone());
-    let served = list.iter().find(|(_, _, s)| install.prerelease || !s.prerelease).map(|(_, v, _)| v.clone());
+    let keep = kept(&list, install, budget);
     let mut freed = 0;
     for (_, v, s) in &list {
-        if s.pruned || Some(v) == newest.as_ref() || Some(v) == served.as_ref() {
+        if s.pruned || keep.contains(v) {
             continue;
         }
         let dir = release_dir(data_dir, key, v);
@@ -261,7 +316,7 @@ fn hosted_install(state: &Srv, key: &str) -> Result<Install, ApiError> {
 /// Put what `data_dir` holds for `key` into the caches the API serves.
 fn refresh(state: &Srv, key: &str) {
     let Some(install) = install_of(state, key) else { return };
-    prune(&state.cfg.data_dir, key, &install);
+    prune(&state.cfg.data_dir, key, &install, state.cfg.limits.kept_releases_mb_per_game.saturating_mul(1024 * 1024));
     let (latest, history) = load(&state.cfg.data_dir, &state.cfg.public_url, key, &install);
     let mut cache = state.releases.write().unwrap();
     match latest {
@@ -440,6 +495,9 @@ pub async fn finalise(
     if let Some(problem) = warpzone_protocol::api::release_notes_problem(&req.notes) {
         return Err(ApiError::bad(problem));
     }
+    if req.rules.as_deref().is_some_and(|r| !warpzone_protocol::api::valid_rules(r)) {
+        return Err(ApiError::bad("rules is 1-40 characters of letters, digits and . _ - +"));
+    }
     let is_prerelease = req.prerelease || parse_version(&version).is_ok_and(|v| !v.pre.is_empty());
     let dir = release_dir(&state.cfg.data_dir, &key, &version);
     let s = {
@@ -462,6 +520,7 @@ pub async fn finalise(
         s.prerelease = is_prerelease;
         s.published = rfc3339(warpzone_protocol::now());
         s.finalised = true;
+        s.rules = req.rules.clone();
         write_stored(&dir, &s)?;
         s
     };
@@ -470,6 +529,36 @@ pub async fn finalise(
     let release = release_info(&state.cfg.public_url, &key, &version, &install, &s);
     log::info!("published {key} {version} ({} assets)", s.assets.len());
     Ok(Json(PublishResult { release, latest }))
+}
+
+/// `POST /publish/{game}/{version}/pin`: keep a release's files whatever is
+/// published after it, or let them go again. A release whose files are gone
+/// cannot be pinned: publish it again under a new version.
+pub async fn pin(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path((game, version)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(req): Json<PinRequest>,
+) -> ApiResult<ReleaseEntry> {
+    authorise(&state, &headers, peer, &game).await?;
+    let key = key_of(&game)?;
+    if !valid_version(&version) {
+        return Err(ApiError::bad("not a version"));
+    }
+    hosted_install(&state, &key)?;
+    let dir = release_dir(&state.cfg.data_dir, &key, &version);
+    {
+        let _guard = stored_lock().lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = read_stored(&dir).filter(|s| s.finalised).ok_or_else(|| ApiError::not_found(format!("no hosted release {version}")))?;
+        if req.pinned && s.pruned {
+            return Err(ApiError::conflict(format!("{key} {version} has no files any more; only its notes are kept")));
+        }
+        s.pinned = req.pinned;
+        write_stored(&dir, &s)?;
+    }
+    refresh(&state, &key);
+    list(&state.cfg.data_dir, &key).into_iter().find(|e| e.version == version).map(Json).ok_or_else(|| ApiError::not_found("gone"))
 }
 
 /// `PUT /publish/{game}/{version}/notes`: new notes for a published release. Its
@@ -856,7 +945,7 @@ mod tests {
         }
         // Prereleases do not count: the newest stable is served, the newest
         // prerelease stays for testers, the upload in progress is untouched.
-        assert_eq!(prune(dir.path(), "g", &install(false)), 3);
+        assert_eq!(prune(dir.path(), "g", &install(false), 0), 3);
         assert!(!file("0.9.0").exists() && file("0.10.0").exists() && file("0.11.0-preview.1").exists() && file("0.12.0").exists());
         let (full, log) = load(dir.path(), "http://s", "g", &install(false));
         assert_eq!(full.unwrap().version, "0.10.0");
@@ -865,10 +954,47 @@ mod tests {
         assert!(old.pruned && old.finalised && old.assets.is_empty());
         assert!(release_info("http://s", "g", "0.9.0", &install(false), &old).assets.is_empty());
         // With prereleases the stable one goes too; a second run frees nothing.
-        assert_eq!(prune(dir.path(), "g", &install(true)), 3);
+        assert_eq!(prune(dir.path(), "g", &install(true), 0), 3);
         assert!(!file("0.10.0").exists() && file("0.11.0-preview.1").exists());
-        assert_eq!(prune(dir.path(), "g", &install(true)), 0);
+        assert_eq!(prune(dir.path(), "g", &install(true), 0), 0);
         assert_eq!(load(dir.path(), "http://s", "g", &install(true)).1.len(), 3);
+    }
+
+    #[test]
+    fn the_newest_of_each_rules_number_and_pinned_ones_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |v: &str| release_dir(dir.path(), "g", v).join(format!("g-{v}-linux.tar.gz"));
+        let set = |v: &str, rules: Option<&str>, pinned: bool| {
+            let d = release_dir(dir.path(), "g", v);
+            let mut s = read_stored(&d).unwrap();
+            s.rules = rules.map(String::from);
+            s.pinned = pinned;
+            write_stored(&d, &s).unwrap();
+        };
+        for v in ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"] {
+            publish(dir.path(), v, false, true);
+            std::fs::write(file(v), b"abc").unwrap();
+        }
+        // Rules 1: 1.0-1.1, rules 2: 1.2-1.3, rules 3: 1.4-1.5 (newest); 1.0 pinned.
+        set("1.0.0", Some("1"), true);
+        set("1.1.0", Some("1"), false);
+        set("1.2.0", Some("2"), false);
+        set("1.3.0", Some("2"), false);
+        set("1.4.0", Some("3"), false);
+        set("1.5.0", Some("3"), false);
+        // Room for one more release of 3 bytes: rules 2's newest, not rules 1's.
+        assert_eq!(prune(dir.path(), "g", &install(false), 3), 9);
+        let left: Vec<&str> = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"].into_iter().filter(|v| file(v).exists()).collect();
+        assert_eq!(left, ["1.0.0", "1.3.0", "1.5.0"]);
+        let l = list(dir.path(), "g");
+        assert_eq!(l[0].version, "1.5.0");
+        assert!(l.iter().find(|e| e.version == "1.0.0").is_some_and(|e| e.pinned && e.kept && e.bytes == 3));
+        assert!(l.iter().find(|e| e.version == "1.1.0").is_some_and(|e| !e.kept && e.bytes == 0));
+        assert_eq!(release_info("http://s", "g", "1.3.0", &install(false), &read_stored(&release_dir(dir.path(), "g", "1.3.0")).unwrap()).rules.as_deref(), Some("2"));
+        // Unpinned, it goes; with no budget the rules-2 one goes too.
+        set("1.0.0", Some("1"), false);
+        assert_eq!(prune(dir.path(), "g", &install(false), 0), 6);
+        assert!(!file("1.0.0").exists() && !file("1.3.0").exists() && file("1.5.0").exists());
     }
 
     #[test]

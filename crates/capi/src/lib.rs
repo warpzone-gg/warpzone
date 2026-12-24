@@ -336,6 +336,26 @@ pub unsafe extern "C" fn wz_set_spectators(c: *mut WzClient, who: *const c_char,
     }
 }
 
+/// The build's rules number for the next host, join and queue; NULL: none
+/// (the exact game_version decides).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_set_rules(c: *mut WzClient, rules: *const c_char) {
+    let c = client!(c);
+    let r = unsafe { s(rules) };
+    if r.is_some_and(|r| !warpzone_protocol::api::valid_rules(r)) {
+        set_error("rules is 1-40 characters of letters, digits and . _ - +");
+        return;
+    }
+    c.inner.set_rules(r);
+}
+
+/// The newest release of `game` with rules number `rules` whose files the
+/// server still keeps: `ReleaseEntry` JSON, `null` when there is none.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_release_for_rules(game: *const c_char, rules: *const c_char, server: *const c_char) -> *mut c_char {
+    local::json_out((|| local::api_for(std::ptr::null(), server)?.release_for_rules(local::need(game, "game")?, local::need(rules, "rules")?))())
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wz_accept_spectator_data(c: *mut WzClient, channels: *const u8, n: usize) {
     let c = client!(c);

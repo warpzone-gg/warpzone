@@ -41,6 +41,10 @@ pub struct ReplayHeader {
     /// Game id.
     pub game: String,
     pub game_version: String,
+    /// The build's rules number, if the game has one: any build with the
+    /// same one plays the replay back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
     /// Platform-independent build id: the same on every platform of a release.
     pub build: String,
     /// SHA-256 of the original data the game ran on, hex; `None` if it needs none.
@@ -153,6 +157,9 @@ impl ReplayHeader {
         }
         if !token_ok(&self.game_version, 40) {
             return Err("game_version is 1-40 characters of letters, digits and . _ - +".into());
+        }
+        if self.rules.as_ref().is_some_and(|r| !token_ok(r, 40)) {
+            return Err("rules is 1-40 characters of letters, digits and . _ - +".into());
         }
         if !token_ok(&self.build, 64) {
             return Err("build is 1-64 characters of letters, digits and . _ - +".into());

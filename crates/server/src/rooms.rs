@@ -48,6 +48,7 @@ pub struct Room {
     pub id: String,
     pub game: String,
     pub game_version: String,
+    pub rules: Option<String>,
     pub host: i64,
     pub max_players: u32,
     pub visibility: Visibility,
@@ -89,6 +90,7 @@ impl Room {
             id: self.id.clone(),
             game: self.game.clone(),
             game_version: self.game_version.clone(),
+            rules: self.rules.clone(),
             name: self.name.clone(),
             host,
             players: self.members.len() as u32,
@@ -193,6 +195,7 @@ impl Room {
 pub struct NewRoom {
     pub game: String,
     pub game_version: String,
+    pub rules: Option<String>,
     pub max_players: u32,
     pub visibility: Visibility,
     pub entry: Entry,
@@ -237,6 +240,7 @@ impl Rooms {
             id: id.clone(),
             game: r.game,
             game_version: r.game_version,
+            rules: r.rules,
             host,
             max_players: r.max_players,
             visibility: r.visibility,
@@ -398,6 +402,13 @@ fn check_spectators(delay: Option<u32>, max: Option<u32>) -> Result<(), ApiError
     Ok(())
 }
 
+fn check_rules(rules: Option<&str>) -> Result<(), ApiError> {
+    if rules.is_some_and(|r| !warpzone_protocol::api::valid_rules(r)) {
+        return Err(ApiError::bad("rules is 1-40 characters of letters, digits and . _ - +"));
+    }
+    Ok(())
+}
+
 fn check_metadata(state: &AppState, m: &BTreeMap<String, String>) -> Result<(), ApiError> {
     let size: usize = m.iter().map(|(k, v)| k.len() + v.len()).sum();
     if size > state.cfg.limits.max_metadata_bytes as usize {
@@ -423,6 +434,7 @@ pub async fn create(State(state): State<AppState>, auth: Auth, Json(req): Json<C
     if req.game_version.is_empty() || req.game_version.len() > 40 {
         return Err(ApiError::bad("game_version is required"));
     }
+    check_rules(req.rules.as_deref())?;
     check_metadata(&state, &req.metadata)?;
     if req.audience.languages.len() > 5 || req.audience.languages.iter().any(|l| !names::valid_language(l)) {
         return Err(ApiError::bad("up to 5 ISO 639-1 language codes"));
@@ -454,6 +466,7 @@ pub async fn create(State(state): State<AppState>, auth: Auth, Json(req): Json<C
     let room = rooms.create(NewRoom {
         game: req.game,
         game_version: req.game_version,
+        rules: req.rules,
         max_players: req.max_players,
         visibility: req.visibility,
         entry: req.entry,
@@ -500,6 +513,22 @@ pub struct RoomQuery {
     /// Also the public rooms of other servers (docs/federation.md).
     #[serde(default)]
     pub federated: bool,
+    /// Only rooms a build with this version (and `rules`, if it has a rules
+    /// number) can play in (`RoomInfo::plays_with`).
+    pub version: Option<String>,
+    pub rules: Option<String>,
+}
+
+impl RoomQuery {
+    /// Whether a room with `game_version` and `rules` is one the query's build
+    /// can play in. `rules` alone asks for rooms with exactly that rules number.
+    pub fn playable(&self, game_version: &str, rules: Option<&str>) -> bool {
+        match (&self.version, &self.rules) {
+            (Some(v), mine) => warpzone_protocol::api::plays_together(game_version, rules, v, mine.as_deref()),
+            (None, Some(mine)) => rules == Some(mine.as_str()),
+            (None, None) => true,
+        }
+    }
 }
 
 fn matches(r: &Room, q: &RoomQuery) -> bool {
@@ -508,6 +537,7 @@ fn matches(r: &Room, q: &RoomQuery) -> bool {
         && q.skill.is_none_or(|s| r.audience.skill == s)
         && q.style.is_none_or(|s| r.audience.style == s)
         && (!q.has_space || ((r.members.len() as u32) < r.max_players && !r.closed_to_joins))
+        && q.playable(&r.game_version, r.rules.as_deref())
 }
 
 pub fn list_public(state: &AppState, q: &RoomQuery) -> Vec<RoomInfo> {
@@ -615,6 +645,11 @@ fn do_join(state: &AppState, auth: &Auth, room_id: &str, req: &JoinRequest) -> R
     // all, finds no such room.
     if room.visibility == Visibility::Friends && acc.id != room.host && (!relation.friend || relation.blocked || local_blocked) {
         return Err(ApiError::not_found("no such room"));
+    }
+    if let (Some(mine), Some(theirs)) = (req.rules.as_deref(), room.rules.as_deref())
+        && mine != theirs
+    {
+        return Err(ApiError::conflict(format!("this room plays rules {theirs}, your build has rules {mine}")));
     }
     if room.banned.contains(&acc.id) || local_players.iter().any(|p| room.banned.contains(&p.account)) {
         return Err(ApiError::forbidden("the host removed you from this room"));
@@ -727,7 +762,7 @@ pub async fn join_by_code(
     state.limiter.check(&format!("guess:{ip}"), state.cfg.limits.code_guesses_per_ip_per_minute, Duration::from_secs(60))?;
     let code = names::normalize_code(&req.code);
     let id = state.rooms.lock().unwrap().by_code.get(&code).cloned().ok_or_else(|| ApiError::not_found("no room with that code"))?;
-    let jr = JoinRequest { code: Some(code), invite: None, candidates: req.candidates, local_players: req.local_players, role: req.role };
+    let jr = JoinRequest { code: Some(code), invite: None, candidates: req.candidates, local_players: req.local_players, role: req.role, rules: req.rules };
     Ok(Json(do_join(&state, &auth, &id, &jr)?))
 }
 

@@ -104,14 +104,24 @@ instances and games whose repository is private: `wz publish` ([cli](cli.md#publ
 puts them there, and no call goes to GitHub. Patterns and `unpack` work as above;
 `checksums` is not used. The newest release is the highest
 [semver](https://semver.org) version; prereleases count only with
-`prerelease = true`. A published version never changes. **Only the newest
-release keeps its files**: when a version is published (and at every release check, every 15
-minutes and at start) the server deletes the assets of every older one and keeps
-its `release.json` — notes, name, date — so the changelog still lists the last 10
-releases. Kept besides the newest: the newest stable one while prereleases do not
-count. An older version then answers `/releases/{version}` without assets, and
-its downloads `404`; a replay of an older build plays only where that build is
-still installed.
+`prerelease = true`. A published version never changes. **Only the releases
+still needed keep their files**: when a version is published (and at every
+release check, every 15 minutes and at start) the server deletes the assets of
+every other one and keeps its `release.json` — notes, name, date — so the
+changelog still lists the last 10 releases. Kept are:
+
+* the newest release, and the newest stable one while prereleases do not count;
+* every **pinned** release (`wz release pin <game> <version>`, until `unpin`);
+* the newest release of each other **rules number** (`wz publish --rules N`,
+  [rules numbers](integration.md#rules-numbers)), newest rules first, as long as
+  they fit in the server's `limits.kept_releases_mb_per_game` (2048 MB by
+  default; the newest and pinned ones do not count against it).
+
+A release whose files are gone answers `/releases/{version}` without assets, its
+downloads `404`, and it cannot be pinned again; a replay of such a build plays
+only where that build is still installed. `wz releases <game>` lists every
+release with its rules number, whether it is pinned and what its kept files
+take.
 
 **A hosted release trusts the server.** The launcher verifies each download against
 the SHA-256 the server states. That catches damage in transit, but whoever controls
@@ -153,6 +163,10 @@ presets = [{ id = "ffa", label = "free-for-all" }, { id = "2v2", label = "2 vs 2
 display = [{ key = "map", label = "Map" }, { key = "mode", label = "Mode" }]
 ```
 
+`max_players` counts devices, 2–256; a server allows at most its own
+`limits.max_room_players` (64 by default, 256 on warpzone.gg): a room is a star
+around the host, which sends every guest's traffic itself, so the host's
+upload and the relay budget are what bound a big room.
 Presets name rooms ("Alex's 2 vs 2"). `display` lists the metadata keys the
 browser and website show, in order, with their labels. Keys are 1–32
 characters of `a-z 0-9 _ - .`.

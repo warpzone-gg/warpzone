@@ -178,11 +178,12 @@ reason, and where every served game came from (`local`, `file`, `catalog`);
 
 | Key | Default | Meaning |
 |---|---|---|
-| `max_room_players` | 64 | upper bound for any game |
+| `max_room_players` | 64 | upper bound for any game (a descriptor may ask for up to 256). A room is a star around the host, which sends every guest's traffic itself; a relayed guest also uses `relay_kbps`. Raise it when your players' games are light enough |
 | `max_metadata_bytes` | 1024 | room metadata size |
 | `rooms_per_account` | 3 | rooms one player may host at once |
 | `mod_store_gb` | 10 | total size of all stored mod archives |
 | `relay_kbps` | 2000 | relay bandwidth per channel and direction |
+| `kept_releases_mb_per_game` | 2048 | files of older hosted releases kept for their rules number ([hosted releases](descriptors.md#hosted-releases)) |
 | `relay_total_mbps` | 100 | relay bandwidth for the whole server |
 | `registrations_per_ip_per_day` | 5 | new usernames per address |
 | `logins_per_ip_per_minute` | 30 | |

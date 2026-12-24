@@ -116,11 +116,23 @@ and in games that show what is new. Write them for players: what changed, in a
 few sentences or bullets, in plain words. A bare link (such as GitHub's "Full
 Changelog: …compare/…") or a line with nothing in it is refused before anything
 is uploaded. The files of a published version never change, but its notes may
-(the server keeps only the newest version's files, and every version's notes:
+(the server keeps the files of the newest version, of pinned ones and of the
+newest of each rules number, and every version's notes:
 [hosted releases](descriptors.md#hosted-releases)):
 
 ```sh
 wz notes my-game 0.2.0 notes.md     # replace the notes of a published version
+```
+
+`--rules N` on `wz publish` gives the release its [rules
+number](integration.md#rules-numbers): releases with the same one play
+together, and the newest of each keeps its files. To keep a release that a
+season, a tournament or a replay still needs:
+
+```sh
+wz releases my-game                  # every release: rules, pinned, kept size
+wz release pin my-game 0.2.0         # keep its files whatever comes after it
+wz release unpin my-game 0.2.0       # let them go again
 ```
 
 ## Ladder

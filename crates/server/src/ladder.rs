@@ -150,12 +150,21 @@ struct QueueEntry {
     key: String,
     candidates: Vec<String>,
     rating: i32,
+    game_version: String,
     since: Instant,
     since_unix: i64,
 }
 
-/// Bucket key: game, queue, game version, ruleset.
+/// Bucket key: game, queue, what the builds must share ([`compat_key`]), ruleset.
 type Bucket = (String, String, String, String);
+
+/// Builds with a rules number are matched by it, the others by their exact version.
+fn compat_key(game_version: &str, rules: Option<&str>) -> String {
+    match rules {
+        Some(r) => format!("rules:{r}"),
+        None => format!("version:{game_version}"),
+    }
+}
 
 #[derive(Default)]
 pub struct Matchmaker {
@@ -224,7 +233,8 @@ pub fn tick(state: &AppState) {
 }
 
 fn start_match(state: &AppState, bucket: &Bucket, n_teams: usize, players: Vec<QueueEntry>) -> Result<(), ApiError> {
-    let (game_id, queue, version, ruleset) = bucket;
+    let (game_id, queue, compat, ruleset) = bucket;
+    let rules = compat.strip_prefix("rules:").map(str::to_string);
     let game = state.game(game_id)?;
     let idx: Vec<usize> = (0..players.len()).collect();
     let teams = snake(&idx, n_teams);
@@ -235,7 +245,8 @@ fn start_match(state: &AppState, bucket: &Bucket, n_teams: usize, players: Vec<Q
         let title = game.ladder.iter().find(|q| &q.id == queue).map(|q| q.title.clone()).unwrap_or_default();
         let room = rooms.create(NewRoom {
             game: game_id.clone(),
-            game_version: version.clone(),
+            game_version: players[0].game_version.clone(),
+            rules,
             max_players: players.len() as u32,
             visibility: Visibility::Unlisted,
             entry: Entry::Approve,
@@ -306,11 +317,14 @@ pub async fn queue_join(State(state): State<AppState>, auth: Auth, Json(req): Js
     if req.ruleset != "stock" && (req.ruleset.len() != 64 || !req.ruleset.bytes().all(|b| b.is_ascii_hexdigit())) {
         return Err(ApiError::bad("ruleset is `stock` or a lockfile hash"));
     }
+    if req.rules.as_deref().is_some_and(|r| !warpzone_protocol::api::valid_rules(r)) {
+        return Err(ApiError::bad("rules is 1-40 characters of letters, digits and . _ - +"));
+    }
     let season = season_id(now(), &game.season);
     let (r, _, _) = load_rating(&state.db(), &req.game, &req.queue, &season, acc.id)?;
     let mut mm = state.matchmaker.lock().unwrap();
     mm.remove(acc.id);
-    let bucket = (req.game.clone(), req.queue.clone(), req.game_version.clone(), req.ruleset.clone());
+    let bucket = (req.game.clone(), req.queue.clone(), compat_key(&req.game_version, req.rules.as_deref()), req.ruleset.clone());
     let v = mm.buckets.entry(bucket).or_default();
     v.push(QueueEntry {
         account: acc.id,
@@ -318,6 +332,7 @@ pub async fn queue_join(State(state): State<AppState>, auth: Auth, Json(req): Js
         key: auth.key.clone(),
         candidates: req.candidates,
         rating: display(r.mu, r.sigma),
+        game_version: req.game_version,
         since: Instant::now(),
         since_unix: now(),
     });

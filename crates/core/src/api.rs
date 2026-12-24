@@ -426,6 +426,18 @@ impl Api {
         self.get_public(&format!("/games/{}/releases/{}", qs(id), qs(version)))
     }
 
+    /// Every hosted release of a game, newest first, with its rules number and
+    /// whether its files are still kept (`GET /games/{id}/releases`).
+    pub fn releases(&self, id: &str) -> Result<Vec<warpzone_protocol::api::ReleaseEntry>> {
+        self.get_public(&format!("/games/{}/releases", qs(id)))
+    }
+
+    /// The newest release of `id` with rules number `rules` whose files can
+    /// still be downloaded, if the server keeps one.
+    pub fn release_for_rules(&self, id: &str, rules: &str) -> Result<Option<warpzone_protocol::api::ReleaseEntry>> {
+        Ok(self.releases(id)?.into_iter().find(|r| r.kept && r.rules.as_deref() == Some(rules)))
+    }
+
     pub fn changelog(&self, id: &str) -> Result<Vec<ChangelogEntry>> {
         self.get_public(&format!("/games/{}/changelog", qs(id)))
     }

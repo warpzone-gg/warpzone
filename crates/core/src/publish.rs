@@ -19,6 +19,8 @@ pub struct Release {
     pub name: String,
     /// Markdown.
     pub notes: String,
+    /// Rules number (`warpzone_protocol::api::valid_rules`).
+    pub rules: Option<String>,
     /// Sent first, so the first release of a game can bring its descriptor.
     pub descriptor: Option<PathBuf>,
     /// A JPEG for the website.
@@ -154,7 +156,7 @@ pub fn publish(
     }
 
     let url = format!("{}/publish/{g}/{v}/finalise", p.base);
-    let body = FinaliseRequest { prerelease: release.prerelease, name: release.name.clone(), notes: release.notes.clone() };
+    let body = FinaliseRequest { prerelease: release.prerelease, name: release.name.clone(), notes: release.notes.clone(), rules: release.rules.clone() };
     let resp = p
         .agent
         .post(&url)
@@ -272,6 +274,28 @@ pub fn set_tile(server: &str, token: &str, game: &str, image: Option<&[u8]>) -> 
             Ok(None)
         }
     }
+}
+
+/// Pin a published release (its files stay whatever is published after it)
+/// or unpin it.
+pub fn pin(server: &str, token: &str, game: &str, version: &str, pinned: bool) -> Result<warpzone_protocol::api::ReleaseEntry> {
+    let config = crate::http_config()
+        .http_status_as_error(false)
+        .timeout_connect(Some(std::time::Duration::from_secs(15)))
+        .user_agent(format!("warpzone-core/{} (publish)", env!("CARGO_PKG_VERSION")))
+        .build();
+    let base = format!("{}{}", server.trim_end_matches('/'), warpzone_protocol::API_PREFIX);
+    let p = Publisher { agent: config.into(), base, token };
+    let url = format!("{}/publish/{}/{}/pin", p.base, segment(game), segment(version));
+    let body = serde_json::to_vec(&warpzone_protocol::api::PinRequest { pinned }).expect("serialisable");
+    let resp = p
+        .agent
+        .post(&url)
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .send(body.as_slice())
+        .map_err(net)?;
+    serde_json::from_slice(&p.answer("pin", resp)?).map_err(|e| Error::Other(format!("pin: {e}")))
 }
 
 pub fn set_notes(server: &str, token: &str, game: &str, version: &str, notes: &str) -> Result<()> {

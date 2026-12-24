@@ -256,6 +256,10 @@ pub struct Audience {
 pub struct CreateRoom {
     pub game: String,
     pub game_version: String,
+    /// The game's rules number ([`valid_rules`]): builds with the same one
+    /// play together whatever their `game_version`. `None`: the version decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
     /// Lockfile hash of the mod set everybody must run; `None` = no mods.
     #[serde(default)]
     pub lockfile: Option<String>,
@@ -301,6 +305,9 @@ pub struct RoomInfo {
     pub id: String,
     pub game: String,
     pub game_version: String,
+    /// The host's rules number, if its game sends one ([`CreateRoom::rules`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
     /// Generated name: "<host>'s <preset label>".
     pub name: String,
     pub host: String,
@@ -344,6 +351,30 @@ fn default_max_spectators() -> u32 {
     DEFAULT_MAX_SPECTATORS
 }
 
+/// A rules number: 1-40 characters of letters, digits and `. _ - +`. Opaque:
+/// only equality counts.
+pub fn valid_rules(r: &str) -> bool {
+    (1..=40).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'+'))
+}
+
+/// Whether a build with `game_version` and `rules` plays together with one
+/// that has `other_version` and `other_rules`: the rules numbers decide when
+/// both sides have one, the exact version otherwise.
+pub fn plays_together(game_version: &str, rules: Option<&str>, other_version: &str, other_rules: Option<&str>) -> bool {
+    match (rules, other_rules) {
+        (Some(a), Some(b)) => a == b,
+        _ => game_version == other_version,
+    }
+}
+
+impl RoomInfo {
+    /// Whether a build with `game_version` and `rules` can play in this room
+    /// ([`plays_together`]).
+    pub fn plays_with(&self, game_version: &str, rules: Option<&str>) -> bool {
+        plays_together(&self.game_version, self.rules.as_deref(), game_version, rules)
+    }
+}
+
 /// Response to `POST /api/v1/rooms`.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct CreatedRoom {
@@ -379,6 +410,10 @@ pub struct JoinRequest {
     /// Play or watch; servers without the `spectators` feature ignore it.
     #[serde(default)]
     pub role: JoinRole,
+    /// The joining build's rules number: a room with another one refuses it
+    /// (`409`). Without one on either side nothing is checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
 }
 
 /// The bytes a further local account signs so that the device it plays on
@@ -428,6 +463,9 @@ pub struct JoinByCode {
     /// As in [`JoinRequest`].
     #[serde(default)]
     pub role: JoinRole,
+    /// As in [`JoinRequest`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -906,6 +944,10 @@ pub struct QueueJoin {
     pub game: String,
     pub queue: String,
     pub game_version: String,
+    /// The build's rules number: players with the same one are matched
+    /// whatever their `game_version`; without one, the version must match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
     /// `stock`, or the lockfile hash of the mod set this queue runs with.
     #[serde(default = "stock")]
     pub ruleset: String,
@@ -1285,6 +1327,34 @@ pub struct ReleaseInfo {
     /// This server holds the files, and each asset states its `sha256`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hosted: bool,
+    /// The rules number it was published with (`wz publish --rules`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
+}
+
+/// `GET /api/v1/games/{game}/releases`: the hosted releases of a game, newest
+/// first, with what the server still keeps of them.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ReleaseEntry {
+    pub version: String,
+    pub published: String,
+    pub prerelease: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
+    /// Kept whatever else is published (`wz release pin`).
+    #[serde(default)]
+    pub pinned: bool,
+    /// Its files can still be downloaded; otherwise only its notes are left.
+    pub kept: bool,
+    /// Bytes of its files while they are kept.
+    #[serde(default)]
+    pub bytes: u64,
+}
+
+/// `POST /api/v1/publish/{game}/{version}/pin`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct PinRequest {
+    pub pinned: bool,
 }
 
 /// One release in a game's changelog.
@@ -1375,6 +1445,10 @@ pub struct FinaliseRequest {
     /// Markdown.
     #[serde(default)]
     pub notes: String,
+    /// Rules number ([`valid_rules`]): releases with the same one play
+    /// together. The newest release of every rules number keeps its files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
 }
 
 /// Answer to `finalise`.

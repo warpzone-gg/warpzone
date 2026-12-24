@@ -450,6 +450,11 @@ pub struct Launch {
     pub import: Vec<String>,
 }
 
+/// Most devices a descriptor may ask for in one room. A server allows at most
+/// its own `limits.max_room_players` (64 unless its operator raises it): a
+/// room is a star around the host, which sends to every guest itself.
+pub const MAX_ROOM_PLAYERS: u32 = 256;
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Rooms {
@@ -636,8 +641,8 @@ impl GameDescriptor {
             }
         }
         if let Some(r) = &self.rooms {
-            if r.max_players < 2 || r.max_players > 64 {
-                return bad("rooms.max_players must be 2..=64".into());
+            if r.max_players < 2 || r.max_players > MAX_ROOM_PLAYERS {
+                return bad(format!("rooms.max_players must be 2..={MAX_ROOM_PLAYERS}"));
             }
             for p in &r.presets {
                 if !valid_slug(&p.id) {

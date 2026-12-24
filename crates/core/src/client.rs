@@ -43,6 +43,10 @@ pub struct Config {
     pub server: String,
     pub game: String,
     pub game_version: String,
+    /// The build's rules number (`warpzone_protocol::api::valid_rules`):
+    /// rooms, joins and the ladder match builds by it instead of by the
+    /// exact version. `None`: the version decides.
+    pub rules: Option<String>,
     /// Defaults to the user's shared identity.
     pub identity: Option<Arc<Identity>>,
     /// Join match rooms automatically when matchmaking finds a match.
@@ -51,7 +55,7 @@ pub struct Config {
 
 impl Config {
     pub fn new(game: &str, game_version: &str) -> Config {
-        Config { server: crate::server_url(), game: game.into(), game_version: game_version.into(), identity: None, auto_join_matches: true }
+        Config { server: crate::server_url(), game: game.into(), game_version: game_version.into(), rules: None, identity: None, auto_join_matches: true }
     }
 }
 
@@ -247,6 +251,7 @@ enum Cmd {
         candidates: Vec<String>,
         visit_id: u64,
         seats: Vec<LocalSeat>,
+        rules: Option<String>,
     },
     Resolve {
         authority: String,
@@ -564,7 +569,7 @@ impl Client {
             }
             Then::JoinCode { code, role } => {
                 let seats = self.seats_for(role);
-                self.cmd(Cmd::JoinCode { code, role, candidates, visit_id: self.intent, seats });
+                self.cmd(Cmd::JoinCode { code, role, candidates, visit_id: self.intent, seats, rules: self.cfg.rules.clone() });
             }
         }
     }
@@ -594,6 +599,16 @@ impl Client {
 
     pub fn game_version(&self) -> &str {
         &self.cfg.game_version
+    }
+
+    pub fn rules(&self) -> Option<&str> {
+        self.cfg.rules.as_deref()
+    }
+
+    /// Set the build's rules number ([`Config::rules`]) for the next host,
+    /// join and queue; `None` or an invalid one: the version decides.
+    pub fn set_rules(&mut self, rules: Option<&str>) {
+        self.cfg.rules = rules.filter(|r| warpzone_protocol::api::valid_rules(r)).map(String::from);
     }
 
     fn cmd(&self, c: Cmd) {
@@ -636,6 +651,7 @@ impl Client {
         let req = CreateRoom {
             game: self.cfg.game.clone(),
             game_version: self.cfg.game_version.clone(),
+            rules: self.cfg.rules.clone(),
             lockfile: o.lockfile,
             max_players: if o.max_players == 0 { 2 } else { o.max_players },
             visibility: o.visibility,
@@ -691,7 +707,7 @@ impl Client {
         }
         // An old kick or close must not end the visit we start now.
         self.early.retain(|(_, e)| !(matches!(e, ServerEvent::RoomClosed { .. } | ServerEvent::Kicked { .. }) && event_room(e) == Some(room)));
-        let req = JoinRequest { code: code.map(String::from), invite: secret.map(String::from), candidates: Vec::new(), local_players: Vec::new(), role };
+        let req = JoinRequest { code: code.map(String::from), invite: secret.map(String::from), candidates: Vec::new(), local_players: Vec::new(), role, rules: self.cfg.rules.clone() };
         let then = Then::Join { room: room.into(), req };
         match (server, self.room_servers.get(room).cloned()) {
             (Some(authority), _) => self.cmd(Cmd::Resolve { authority, then, visit_id }),
@@ -863,6 +879,7 @@ impl Client {
             game: self.cfg.game.clone(),
             queue: queue.into(),
             game_version: self.cfg.game_version.clone(),
+            rules: self.cfg.rules.clone(),
             ruleset: ruleset.into(),
             candidates: self.candidates(),
         };
@@ -1520,9 +1537,9 @@ fn spawn_service(api: Arc<Api>, cfg: Config, rx: Receiver<Cmd>, tx: Sender<Msg>,
                             r => handle_join(&tx, r),
                         }
                     }
-                    Cmd::JoinCode { code, role, candidates, visit_id, seats } => {
+                    Cmd::JoinCode { code, role, candidates, visit_id, seats, rules } => {
                         let r = local_proofs(&api, &seats)
-                            .and_then(|local_players| api.join_by_code(&JoinByCode { code: code.clone(), candidates, local_players, role }));
+                            .and_then(|local_players| api.join_by_code(&JoinByCode { code: code.clone(), candidates, local_players, role, rules }));
                         match r {
                             // Not here: maybe on another server (asked only from home).
                             Err(e) if e.code() == "not_found" && api.home().is_none() => match crate::federation::locate_code(&api, &code) {

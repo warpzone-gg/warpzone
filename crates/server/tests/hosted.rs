@@ -232,6 +232,7 @@ fn a_game_goes_from_publish_to_installed() {
         notes: "Rooms now show who is ready, and the host can start once everybody is.".into(),
         descriptor: Some(descriptor(work.path(), GAME)),
         art: None,
+        rules: None,
     };
     let files = build(work.path(), "0.0.1");
     let done = publish::publish(&s.url, TOKEN, "demo", "0.0.1", &rel, &files, &mut |_| {}).unwrap();

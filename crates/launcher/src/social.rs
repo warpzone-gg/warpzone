@@ -768,6 +768,7 @@ mod tests {
             id: "r1".into(),
             game: "g".into(),
             game_version: "1".into(),
+            rules: None,
             name: "n".into(),
             host: host.into(),
             players: 1,

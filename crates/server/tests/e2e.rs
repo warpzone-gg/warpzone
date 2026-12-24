@@ -695,8 +695,10 @@ struct Http {
     agent: ureq::Agent,
 }
 
+/// No pooled connections: under load a kept-alive one the server had already
+/// closed failed a request now and then ("Peer disconnected").
 fn agent() -> ureq::Agent {
-    warpzone_core::http_config().http_status_as_error(false).build().into()
+    warpzone_core::http_config().http_status_as_error(false).max_idle_connections(0).build().into()
 }
 
 impl Http {
@@ -1734,4 +1736,57 @@ fn beta_games_are_there_only_with_the_key() {
 fn hex_sha256(s: &str) -> String {
     use sha2::Digest;
     sha2::Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[test]
+fn rules_numbers_let_neighbouring_versions_play() {
+    let s = start();
+    let (host, same, other, old) =
+        (Http::registered(&s, "RulesHost"), Http::registered(&s, "SameRules"), Http::registered(&s, "OtherRules"), Http::registered(&s, "NoRules"));
+    let anon = Http::anonymous(&s);
+    let created = host.host(serde_json::json!({ "game": "demo", "game_version": "1.0.3", "rules": "7", "max_players": 4 }));
+    let id = created["room"]["id"].as_str().unwrap().to_string();
+    assert_eq!(created["room"]["rules"], "7");
+    assert_eq!(host.post("/rooms", serde_json::json!({ "game": "demo", "game_version": "1", "rules": "no spaces", "max_players": 4 })).0, 400);
+
+    // The list keeps the rooms a build can play in: rules decide when both have one.
+    let listed = |q: &str| anon.get(&format!("/rooms?{q}")).1.as_array().unwrap().len();
+    assert_eq!(listed("version=1.0.9&rules=7"), 1);
+    assert_eq!(listed("version=1.0.3&rules=8"), 0);
+    assert_eq!(listed("version=1.0.3"), 1, "no rules number: the exact version");
+    assert_eq!(listed("version=1.0.4"), 0);
+    assert_eq!(listed("rules=7"), 1);
+    assert_eq!(listed(""), 1);
+
+    // Joining with other rules is refused; without any, nothing is checked (old builds).
+    assert_eq!(other.post(&format!("/rooms/{id}/join"), serde_json::json!({ "rules": "8" })).0, 409);
+    let (code, j) = same.post(&format!("/rooms/{id}/join"), serde_json::json!({ "rules": "7" }));
+    assert_eq!((code, j["status"].as_str()), (200, Some("joined")), "{j}");
+    let (code, j) = old.post(&format!("/rooms/{id}/join"), serde_json::json!({}));
+    assert_eq!((code, j["status"].as_str()), (200, Some("joined")), "{j}");
+}
+
+#[test]
+fn the_ladder_matches_by_rules_number() {
+    let s = start();
+    let mut p1 = client(&s, "RulesOne");
+    // A neighbouring release with the same rules number.
+    let id2 = Arc::new(Identity::generate());
+    Api::new(&s.url, id2.clone()).register("RulesTwo").unwrap();
+    let mut cfg = Config::new("demo", "1.0.1");
+    cfg.server = s.url.clone();
+    cfg.identity = Some(id2);
+    let mut p2 = Client::new(cfg).unwrap();
+    p1.set_rules(Some("3"));
+    p2.set_rules(Some("3"));
+    wait_ready(&mut p1);
+    wait_ready(&mut p2);
+    p1.queue("1v1", "stock");
+    p2.queue("1v1", "stock");
+    let room = wait(&mut [&mut p1, &mut p2], 0, 15, |e| match e {
+        Event::RoomJoined { room, .. } => Some(room.clone()),
+        _ => None,
+    });
+    assert_eq!(room.rules.as_deref(), Some("3"));
+    assert!(room.ranked);
 }

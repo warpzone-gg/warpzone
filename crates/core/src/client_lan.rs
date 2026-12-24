@@ -163,6 +163,7 @@ impl Client {
             id: id.clone(),
             game: req.game.clone(),
             game_version: req.game_version.clone(),
+            rules: req.rules.clone(),
             name: format!("{name}'s {label}"),
             host: name.clone(),
             players: 1,

@@ -3,6 +3,33 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.85
+
+- Games that release often can let neighbouring versions play together: when
+  a room needs another build of the game, the launcher starts or fetches the
+  right one by itself.
+- Rooms can hold up to 256 players in games made for that.
+
+### Under the hood
+
+- Rules numbers: `rules` (1–40 of `A-Z a-z 0-9 . _ - +`) beside `game_version`
+  in `CreateRoom`, `RoomInfo`, `JoinRequest`/`JoinByCode`, `QueueJoin`,
+  `ReplayHeader`, `FinaliseRequest` and `ReleaseInfo`. A join with another
+  rules number than the room's is `409`; the ladder buckets by rules number
+  (else by version) and the match room carries it; `GET /rooms?version=&rules=`
+  keeps the rooms a build can play in. Without a rules number on either side
+  nothing changes. Core `Client::set_rules`, `Api::releases`,
+  `Api::release_for_rules`, `warpzone_protocol::api::plays_together`; C
+  `wz_set_rules`, `wz_release_for_rules`; `wz publish --rules`.
+- Hosted releases: the newest release of every rules number keeps its files
+  within `limits.kept_releases_mb_per_game` (2048 MB), pinned releases always
+  (`POST /publish/{game}/{version}/pin`, `wz release pin|unpin`);
+  `GET /games/{game}/releases` and `wz releases <game>` list them with what
+  is kept. Installed builds remember their rules number; the launcher's join
+  and watch start a build with the room's rules number.
+- Descriptors may ask for `rooms.max_players` up to 256 (was 64); servers
+  still allow at most `limits.max_room_players` (64 by default).
+
 ## 0.3.84
 
 - No change for players: the public release builds for macOS run again.

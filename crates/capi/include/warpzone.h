@@ -206,6 +206,18 @@ void wz_leave(wz_client *c);
  * a username: WZ_EVENT_ROOM_LIST. */
 void wz_list_rooms(wz_client *c, int only_with_space);
 
+/* The build's rules number (1-40 of A-Z a-z 0-9 . _ - +; NULL: none). Builds with the same
+ * rules number play together whatever their game_version: wz_host, wz_join*, wz_queue send it,
+ * a room with another rules number refuses the join (WZ_EVENT_ERROR, code "conflict"), the
+ * ladder matches by it. Rooms list it as RoomInfo "rules"; without it on either side the
+ * exact game_version decides, as before. Call it once after wz_create. */
+void wz_set_rules(wz_client *c, const char *rules);
+
+/* The newest release of game with rules number rules whose files the server still keeps:
+ * ReleaseEntry JSON {"version","published","prerelease","rules","pinned","kept","bytes"},
+ * or "null". Blocking; free with wz_string_free. server NULL = the default server. */
+char *wz_release_for_rules(const char *game, const char *rules, const char *server);
+
 int wz_is_host(wz_client *c);
 
 /* ---- peers ------------------------------------------------------------- */
