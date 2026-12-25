@@ -33,11 +33,11 @@ mod lobby;
 #[cfg(target_os = "macos")]
 mod macos;
 mod nav;
+mod online;
 mod pad;
 mod padcode;
-mod party;
-mod online;
 mod pages;
+mod party;
 mod pixel;
 mod players;
 mod replays;
@@ -304,7 +304,7 @@ fn main() {
             }
             for x in &initial {
                 if let Some((room, secret)) = warpzone_core::launch::parse_invite(x) {
-                    a.open_invite(&room, secret);
+                    a.open_invite(&room, secret, warpzone_core::launch::invite_spectates(x));
                 } else if replays::parse_link(x).is_some() {
                     a.open_replay_link(x);
                 }

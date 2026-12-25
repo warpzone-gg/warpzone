@@ -901,11 +901,21 @@ pub async fn mod_page(State(state): State<AppState>, ui: Ui, Path((game, name)):
     page(&state, ui, &format!("{} · {}", d.summary.title, g.name), &d.summary.description.chars().take(150).collect::<String>(), &body)
 }
 
-pub async fn join_page(State(state): State<AppState>, ui: Ui, Path(id): Path<String>) -> Response {
+#[derive(serde::Deserialize, Default)]
+pub struct JoinQuery {
+    /// `spectator`: a link to watch (0.3.94).
+    #[serde(rename = "as")]
+    pub as_: Option<String>,
+}
+
+pub async fn join_page(State(state): State<AppState>, ui: Ui, Path(id): Path<String>, q: axum::extract::Query<JoinQuery>) -> Response {
     let id_ok = id.len() <= 16 && id.bytes().all(|b| b.is_ascii_alphanumeric());
     if !id_ok {
         return not_found(&state, ui);
     }
+    let watch = q.0.as_.is_some_and(|a| a == "spectator");
+    // The launcher and the games read `?as=spectator` before the `#secret`.
+    let query = if watch { "?as=spectator" } else { "" };
     let src = esc(&state.cfg.source_url);
     // With federation the link names this server, so it works for players of any server.
     let prefix = match state.federation.enabled().then(|| state.federation.authority()).flatten() {
@@ -915,14 +925,14 @@ pub async fn join_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
     let body = format!(
         r##"<section style="max-width:720px"><h1>{title}</h1>
 <div class="panel" id="room"><p class="muted">{looking}</p></div>
-<p style="margin-top:18px" class="btns"><a class="btn primary" id="open" href="{prefix}{id}">{open}</a><a class="btn" href="/#launcher">{get_launcher}</a></p>
+<p style="margin-top:18px" class="btns"><a class="btn primary" id="open" href="{prefix}{id}{query}">{open}</a><a class="btn" href="/#launcher">{get_launcher}</a></p>
 <p class="muted">{own_menu} <a href="{src}/blob/main/docs/players.md">{how}</a></p>
 </section>
 <script>
 (function () {{
   var id = {id_js};
   var secret = location.hash ? location.hash.slice(1) : "";
-  var link = {prefix_js} + id + (secret ? "#" + secret : "");
+  var link = {prefix_js} + id + {query_js} + (secret ? "#" + secret : "");
   document.getElementById("open").href = link;
   fetch("/api/v1/rooms/" + id + (secret ? "?s=" + encodeURIComponent(secret) : "")).then(function (r) {{ return r.ok ? r.json() : null; }}).then(function (r) {{
     var el = document.getElementById("room");
@@ -938,9 +948,10 @@ pub async fn join_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
         id_js = serde_json::to_string(&id).unwrap(),
         prefix = esc(&prefix),
         prefix_js = serde_json::to_string(&prefix).unwrap(),
-        title = ui.t("web-join-title"),
+        query_js = serde_json::to_string(query).unwrap(),
+        title = ui.t(if watch { "web-watch-title" } else { "web-join-title" }),
         looking = ui.t("web-join-looking"),
-        open = ui.t("web-join-open"),
+        open = ui.t(if watch { "web-watch-open" } else { "web-join-open" }),
         get_launcher = ui.t("web-get-launcher"),
         own_menu = ui.t("web-join-own-menu"),
         how = ui.t("web-join-how"),
@@ -950,7 +961,66 @@ pub async fn join_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
         )
         .unwrap(),
     );
-    page(&state, ui, &format!("{} · {}", ui.t("web-join-title"), state.cfg.name), &ui.t("web-join-description"), &body)
+    let (title, description) = if watch { ("web-watch-title", "web-watch-description") } else { ("web-join-title", "web-join-description") };
+    page(&state, ui, &format!("{} · {}", ui.t(title), state.cfg.name), &ui.t(description), &body)
+}
+
+/// `/replay/<id>#<token>` (0.3.94): what the replay is, a button that opens it
+/// in the launcher (`warpzone://replay/…`) and the file to download. The token
+/// stays in the fragment, so it never reaches the server's log.
+pub async fn replay_page(State(state): State<AppState>, ui: Ui, Path(id): Path<String>) -> Response {
+    let id_ok = id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    if !id_ok {
+        return not_found(&state, ui);
+    }
+    let prefix = match state.federation.enabled().then(|| state.federation.authority()).flatten() {
+        Some(a) => format!("warpzone://replay/{a}/"),
+        None => "warpzone://replay/".to_string(),
+    };
+    let body = format!(
+        r##"<section style="max-width:720px"><h1>{title}</h1>
+<div class="panel" id="replay"><p class="muted">{looking}</p></div>
+<p style="margin-top:18px" class="btns"><a class="btn primary" id="open" href="{prefix}{id}">{open}</a><a class="btn" id="file" href="/api/v1/replays/{id}/file">{download}</a><a class="btn" href="/#launcher">{get_launcher}</a></p>
+<p class="muted">{own}</p>
+</section>
+<script>
+(function () {{
+  var id = {id_js};
+  var token = location.hash ? location.hash.slice(1) : "";
+  var q = token ? "?token=" + encodeURIComponent(token) : "";
+  document.getElementById("open").href = {prefix_js} + id + (token ? "#" + token : "");
+  document.getElementById("file").href = "/api/v1/replays/" + id + "/file" + q;
+  fetch("/api/v1/replays/" + id + q).then(function (r) {{ return r.ok ? r.json() : null; }}).then(function (r) {{
+    var el = document.getElementById("replay");
+    if (!r) {{ el.textContent = {private_js}; return; }}
+    var t = document.createElement("div");
+    var h = document.createElement("h2"); h.style.marginTop = "0";
+    h.textContent = r.players.map(function (p) {{ return p.name; }}).join(" · ") || r.game; t.appendChild(h);
+    var line = {line_js}.replace("%game", r.game + (r.map ? " · " + r.map : "") + (r.mode || r.queue ? " · " + (r.mode || r.queue) : "")).replace("%version", r.version)
+      .replace("%minutes", r.duration_s != null ? Math.max(1, Math.round(r.duration_s / 60)) : "?");
+    var p = document.createElement("p"); p.className = "muted"; p.textContent = line; t.appendChild(p);
+    var won = (r.winner || []).map(function (s) {{ return r.players.filter(function (p) {{ return p.seat === s; }}).map(function (p) {{ return p.name; }}).join(", "); }}).filter(Boolean);
+    if (won.length) {{ var w = document.createElement("p"); w.textContent = {won_js}.replace("%who", won.join(", ")); t.appendChild(w); }}
+    el.innerHTML = ""; el.appendChild(t);
+  }});
+}})();
+</script>"##,
+        id = esc(&id),
+        id_js = serde_json::to_string(&id).unwrap(),
+        prefix = esc(&prefix),
+        prefix_js = serde_json::to_string(&prefix).unwrap(),
+        title = ui.t("web-replay-title"),
+        looking = ui.t("web-replay-looking"),
+        open = ui.t("web-join-open"),
+        download = ui.t("web-replay-download"),
+        get_launcher = ui.t("web-get-launcher"),
+        own = ui.t("web-replay-own"),
+        private_js = serde_json::to_string(&ui.t("web-replay-private")).unwrap(),
+        line_js = serde_json::to_string(&ui.f("web-replay-line", &[("game", "%game".into()), ("version", "%version".into()), ("minutes", "%minutes".into())]))
+            .unwrap(),
+        won_js = serde_json::to_string(&ui.f("web-replay-won", &[("who", "%who".into())])).unwrap(),
+    );
+    page(&state, ui, &format!("{} · {}", ui.t("web-replay-title"), state.cfg.name), &ui.t("web-replay-description"), &body)
 }
 
 pub fn not_found(state: &AppState, ui: Ui) -> Response {

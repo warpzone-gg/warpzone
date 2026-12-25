@@ -123,6 +123,12 @@ async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
             "spectators",
             "achievements",
             "achievement_progress",
+            "achievement_leaders",
+            "replay_details",
+            "ladder_trend",
+            "spectator_links",
+            "replay_links",
+            "release_files_elsewhere",
             "replays",
             "rules_lists",
             "texts_i18n",
@@ -493,6 +499,7 @@ pub fn router(state: AppState) -> Router {
         .route("/games/{game}/boards/{board}/keys", get(boards::get_keys))
         .route("/games/{game}/achievements", post(achievements::unlock))
         .route("/games/{game}/achievements/stats", get(achievements::stats))
+        .route("/games/{game}/achievements/leaders", get(achievements::leaders))
         .route("/games/{game}/achievements/{id}/icon", get(hosted::get_achievement_icon))
         // `{id}` is also a leaderboard file's sha256: replays::get tells them apart.
         .route("/replays/{id}", get(replays::get).delete(replays::delete))
@@ -527,6 +534,8 @@ pub fn router(state: AppState) -> Router {
         .route("/publish/{game}/achievements/{id}/icon", put(hosted::put_achievement_icon).layer(DefaultBodyLimit::disable()))
         .route("/publish/{game}/tile", put(hosted::put_tile).delete(hosted::delete_tile).layer(DefaultBodyLimit::disable()))
         .route("/publish/{game}/{version}/finalise", post(hosted::finalise))
+        .route("/publish/{game}/{version}/external", post(hosted::put_external))
+        .route("/publish/{game}/{version}/files-at", post(hosted::files_at))
         .route("/publish/{game}/{version}/notes", put(hosted::put_notes))
         .route("/publish/{game}/{version}/pin", post(hosted::pin))
         .route("/publish/{game}/{version}/{asset}", put(hosted::put_asset).layer(DefaultBodyLimit::disable()))
@@ -539,6 +548,7 @@ pub fn router(state: AppState) -> Router {
         .route("/games/{id}", get(web::game_page))
         .route("/games/{id}/mods/{name}", get(web::mod_page))
         .route("/join/{id}", get(web::join_page))
+        .route("/replay/{id}", get(web::replay_page))
         .route("/download", get(web::download_page))
         .route("/download/{platform}", get(web::download_latest))
         .route("/warpzone-game", get(site::warpzone_game))
@@ -579,6 +589,20 @@ async fn sweeper(state: AppState) {
         }
         if n.is_multiple_of(FEEDBACK_PRUNE_TICKS) {
             prune_feedback(&state);
+        }
+    }
+}
+
+/// Daily, the first time ten minutes after the start: release files that
+/// lie elsewhere and are gone from there (`hosted::check_elsewhere`).
+async fn check_elsewhere(state: AppState) {
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    let mut every = tokio::time::interval(Duration::from_secs(86_400));
+    loop {
+        every.tick().await;
+        let s = state.clone();
+        if let Err(e) = tokio::task::spawn_blocking(move || hosted::check_elsewhere(&s)).await {
+            log::error!("checking release files elsewhere: {e}");
         }
     }
 }
@@ -681,6 +705,7 @@ async fn main() {
     hosted::init(&state);
     tokio::spawn(relay::run(state.relay.clone(), udp, state.clone()));
     tokio::spawn(sweeper(state.clone()));
+    tokio::spawn(check_elsewhere(state.clone()));
     federation::init(&state);
     tokio::spawn(federation::run(state.clone()));
     tokio::spawn(ladder::run(state.clone()));

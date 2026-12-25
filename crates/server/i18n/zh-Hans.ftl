@@ -123,6 +123,17 @@ web-join-how = 如何加入
 web-join-private = 此房间是私密房间或已不再开放。如果你有邀请链接，请在启动器中打开。
 web-join-line = { $game } · { $players }/{ $max } 名玩家 · 版本 { $version }
 web-join-description = 加入 Warpzone 房间
+web-watch-title = 观看比赛
+web-watch-open = 在 Warpzone 启动器中观看
+web-watch-description = 在 Warpzone 上观看比赛
+web-replay-title = 回放
+web-replay-looking = 正在查找回放…
+web-replay-download = 下载文件
+web-replay-private = 此回放未公开，或链接不完整。
+web-replay-line = { $game } · 版本 { $version } · { $minutes } 分钟
+web-replay-won = { $who } 获胜
+web-replay-own = 启动器会下载它并启动能播放它的游戏版本。没有启动器时，请下载文件并在游戏中打开。
+web-replay-description = 打开 Warpzone 回放
 web-not-found = 未找到
 web-not-found-text = 该页面不存在。<a href="/">返回首页</a>。
 web-tip-yes = 支持

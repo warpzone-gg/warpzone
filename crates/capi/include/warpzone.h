@@ -978,7 +978,9 @@ typedef struct wz_replay_game {
 /*
  * header_json: {"game","game_version","build","data_hash"?,"lockfile"?,"seed","tick_rate",
  *   "started","seats":[{"seat","team"?,"bot"}],"participants":[{"seat","account"?,"name"?}],
- *   "ranked"?,"match_id"?,"stats":[{"key"}]}. "account" is the server's account id: without
+ *   "ranked"?,"match_id"?,"stats":[{"key"}],"map"?,"mode"?,"metadata"?:{"key":"value"}}
+ *   (map and mode: the game's names, 1-64 bytes on one line; metadata: the room's, at most
+ *   1024 bytes; 0.3.94, shown in lists of replays). "account" is the server's account id: without
  *   your own a server refuses the upload.
  * options_json (NULL: defaults): {"keyframe_ticks":0,"checksum_ticks":0,"flush_ticks":0,
  *   "stream":false}; 0 means every 30 s, every second and every second of game time.
@@ -1033,6 +1035,9 @@ size_t wz_replay_launch_json(int argc, const char *const *argv, char *buf, size_
 /* BLOCKS. The server's replays: JSON ReplayInfo (docs/api.md). account NULL = "primary",
  * server NULL = the account's own. The server strips "participants" from what it stores. */
 char *wz_replay_upload(const char *account, const char *game, const char *path, const char *server);
+/* The same, naming the n winning seats for lists of replays (0.3.94). A rated ladder match's
+ * replay shows its result instead. */
+char *wz_replay_upload_won(const char *account, const char *game, const char *path, const uint32_t *winner, size_t n, const char *server);
 char *wz_replays_list(const char *account, const char *game, int64_t before, uint32_t limit, const char *server); /* before, limit: 0 for the defaults */
 char *wz_replay_info_remote(const char *account, const char *id, const char *token, const char *server);          /* token: a share token or NULL */
 int wz_replay_download(const char *account, const char *id, const char *token, const char *dest, const char *server);

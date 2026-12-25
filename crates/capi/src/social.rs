@@ -282,6 +282,24 @@ pub unsafe extern "C" fn wz_replay_upload(account: *const c_char, game: *const c
     })())
 }
 
+/// `winner`: `n` winning seats (0.3.94); NULL with 0 for none.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_replay_upload_won(
+    account: *const c_char,
+    game: *const c_char,
+    path: *const c_char,
+    winner: *const u32,
+    n: usize,
+    server: *const c_char,
+) -> *mut c_char {
+    json_out((|| {
+        let path = std::path::Path::new(need(path, "path")?);
+        let winner: &[u32] = if winner.is_null() || n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(winner, n.min(256)) } };
+        let duration = warpzone_kit::replay::ReplayReader::open(path).map_err(|e| warpzone_core::Error::Other(e.to_string()))?.duration_ticks();
+        api_for(account, server)?.upload_replay_won(need(game, "game")?, path, duration, winner)
+    })())
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wz_replay_info_remote(account: *const c_char, id: *const c_char, token: *const c_char, server: *const c_char) -> *mut c_char {
     json_out(need(id, "id").and_then(|i| api_for(account, server)?.replay(i, unsafe { s(token) })))

@@ -19,7 +19,7 @@ are the contract; this page summarises them.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/info` | `ServerInfo`: name, version, `server_key` (verifies tickets), `public_url`, `udp` endpoints, `features` (`rooms`, `relay`, `ladder`, `leaderboards`, `mods`, `feedback`, `sync`, `local_players`, `local_players_update`, `friends`, `presence`, `party`, `spectators`, `achievements`, `achievement_progress` (0.3.92: `progress` in unlocks), `replays`, `rules_lists`: rules numbers as lists, `rules` in heartbeats, the room's rules in a refused join; `texts_i18n`: descriptor texts with `_i18n` maps and `?lang=`), limits; `beta` (0.3.77) on a server with [public games and a private beta](self-hosting.md#public-games-and-a-private-beta): whether this request holds the beta key |
+| GET | `/info` | `ServerInfo`: name, version, `server_key` (verifies tickets), `public_url`, `udp` endpoints, `features` (`rooms`, `relay`, `ladder`, `leaderboards`, `mods`, `feedback`, `sync`, `local_players`, `local_players_update`, `friends`, `presence`, `party`, `spectators`, `achievements`, `achievement_progress` (0.3.92: `progress` in unlocks), `achievement_leaders` (0.3.94: `GET /games/{game}/achievements/leaders`), `replays`, `replay_details` (0.3.94: winner, map, mode, queue, season, `duration_s` and metadata in `ReplayInfo`), `ladder_trend` (0.3.94: `change_7d` in standings), `spectator_links` (0.3.94: `/join/{room}?as=spectator`), `replay_links` (0.3.94: the page `/replay/{id}`), `release_files_elsewhere` (0.3.94: hosted release files that lie in a GitHub release), `rules_lists`: rules numbers as lists, `rules` in heartbeats, the room's rules in a refused join; `texts_i18n`: descriptor texts with `_i18n` maps and `?lang=`), limits; `beta` (0.3.77) on a server with [public games and a private beta](self-hosting.md#public-games-and-a-private-beta): whether this request holds the beta key |
 | GET | `/renames` | games that got a new id, old → new (`game_renames`), for launchers to move local saves and replays; only those this request may see |
 | GET | `/stats` | rooms, players in rooms, relay channels and bytes, STUN requests, uptime |
 | GET | `/endpoints.json` *(no `/api/v1` prefix)* | `{"api", "udp": [...]}` |
@@ -129,6 +129,8 @@ for any other `{game}`, and for the launcher, it is a wrong token (`401`).
 | POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes, notes_i18n?, rules?}` (`notes_i18n`: the notes per language, `en` required, at most 32): the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. `rules`: its [rules numbers](integration.md#rules-numbers), a string or a list of up to 32 (one per game the release holds). The files of older versions no longer needed are deleted then (their notes stay in the changelog; [hosted releases](descriptors.md#hosted-releases)) |
 | PUT | `/publish/{game}/{version}/notes` | body: new notes for a published release, Markdown, or a JSON object `{"en": "…", "de": "…"}` for several languages (0.3.88); its files never change |
 | POST | `/publish/{game}/{version}/pin` | `{"pinned": bool}`: keep this release's files whatever is published after it, or let them go. Answers its `ReleaseEntry`; `409` when its files are gone already |
+| POST | `/publish/{game}/{version}/external` | `{"name", "url", "size", "sha256", "add"?}` (0.3.94, feature `release_files_elsewhere`, `wz publish --files-at`): a file that lies at `url` instead of here, in place of an upload (`add` as `?add=1`). `url` must be under `release_files_at` and end in `/<name>`; under `https://github.com/` only a release's download address. The server checks that it answers with `size` (`400` otherwise) and stores no file. Answers `{name, size, sha256}` |
+| POST | `/publish/{game}/{version}/files-at` | `{"base", "names"?: [..]}` (0.3.94, `wz release files-at`): the files of a published release (all, or `names`) lie at `<base>/<name>` from now on. The server fetches each, and only when every one has its published size and hash (`409` otherwise) records the address and deletes its own copy. Answers `{"moved": [names], "freed": <bytes>}`; the work finishes when the caller hangs up, and asking again answers with what is done |
 
 `{version}` is semver, `{asset}` 1–128 of `A-Z a-z 0-9 . _ + -`, without a leading
 dot or `..`. `finalise` needs an asset that matches a platform of the descriptor
@@ -136,6 +138,12 @@ or of `[launcher]`, and a version with a semver prerelease part always counts as
 prerelease. A finalised release is immutable: anything more for it answers `409`,
 except a file for a platform it has no build for yet (`?add=1`).
 Everything is kept under `data_dir/releases/<game>/<version>/`.
+A file that lies elsewhere has that address as its `url` in `ReleaseInfo`;
+`GET /releases/{game}/{version}/{asset}` redirects there (`302`) for launchers
+before 0.3.94. Such files take no space here, so their releases are always
+kept; one gone from there (`404`/`410`, checked daily) is dropped, and a
+release left without files keeps only its notes. `ReleaseEntry.elsewhere`
+counts them.
 
 ## Rooms
 
@@ -296,7 +304,7 @@ A poll of this route also tells friends you are online ([presence](#friends)).
 | DELETE | `/ladder/queue` | 👤 | leave the queue |
 | GET | `/matches/{id}` | — | `MatchInfo`: teams with ratings before/after, state |
 | POST | `/matches/{id}/report` | 👤 player | `{"placements": [[accounts], ...], "state_hash"?}` → `MatchInfo` |
-| GET | `/games/{game}/ladder/{queue}?season=` | — | `StandingsResponse`: season list, standings (rank, username, rating, μ, σ, games, wins), players still placing |
+| GET | `/games/{game}/ladder/{queue}?season=` | — | `StandingsResponse`: season list, standings (rank, username, rating, μ, σ, games, wins, `change_7d`), players still placing. `change_7d` (0.3.94, feature `ladder_trend`): display rating gained or lost in the last 7 days of the season (now minus the rating before the first rated match in them; 0 without one) |
 
 ## Leaderboards
 
@@ -423,6 +431,7 @@ proof of anything, and nothing ranked depends on them.
 | GET | `/accounts/{username}/achievements?game=` | — | `{"username", "achievements": [{"game", "id", "unlocked", "progress"?}], "progress": [...], "points", "showcase": [{"game", "id"}]}`, public like a profile. `achievements` is what is earned (newest first); `progress` (0.3.92) the achievements with progress not earned yet; `points` the sum of the descriptors' `points` of what is earned; `showcase` the player's choice, in order |
 | PUT | `/accounts/me/achievements/showcase` | 👤 | `{"achievements": [{"game", "id"}]}` (0.3.92): replaces the showcase on the profile; at most 5, each earned, none twice (`400` otherwise); `[]` clears it |
 | GET | `/games/{game}/achievements/stats` | — | `{"game", "players", "earned": {id: count}}` (0.3.92): `players` counts the accounts with any achievement or progress in the game, `earned` how many earned each id (ids nobody has are left out). Rarity is `earned[id] / players` |
+| GET | `/games/{game}/achievements/leaders?limit=` | — | `[{"rank", "username", "points", "earned"}]` (0.3.94, feature `achievement_leaders`): the best collectors, for public pages. Ordered by the points of what each earned (the descriptors' `points`; a game without points ranks by the number earned), the same points share a rank (1, 1, 3); players without an earned achievement are not listed. `limit` 1 to 500 (100) |
 
 ## Replays
 
@@ -432,7 +441,7 @@ characters: `/replays/{id}` with 64 is a [leaderboard file](#leaderboards).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/games/{game}/replays?duration_ticks=` | 👤 | upload; body = the `.wzreplay` file → `ReplayInfo`. The same file again answers with the same replay. Guests of other servers get `403` |
+| POST | `/games/{game}/replays?duration_ticks=&winner=` | 👤 | upload; body = the `.wzreplay` file → `ReplayInfo`. The same file again answers with the same replay. Guests of other servers get `403`. `winner` (0.3.94): the winning seats, comma-separated (`0,2`), seats of the header (`400` otherwise) |
 | GET | `/games/{game}/replays?before=&limit=` | optional | yours (uploaded, or you played), plus public ranked ones: `[ReplayInfo]`, newest first; `limit` 1 to 200 (100), `before` = `created` of the last one seen |
 | GET | `/replays/{id}?token=` | optional | `ReplayInfo`: for its players, with the share token, or if ranked; `404` for anybody else |
 | GET | `/replays/{id}/file?token=` | optional | the file, with participants stripped (`x-warpzone-sha256`), under the same rule |
@@ -442,11 +451,18 @@ characters: `/replays/{id}` with 64 is a [leaderboard file](#leaderboards).
 `ReplayInfo` = `{"id", "game", "version", "owner", "ranked", "visibility":
 "participants" | "public", "share_token"?, "sha256", "size", "created",
 "duration_ticks", "parent"?, "parent_tick"?, "match_id"?, "players": [{"seat",
-"account"?, "name"}]}`. `share_token` is only shown to the players. Staff can read
+"account"?, "name"}], "winner"?, "map"?, "mode"?, "queue"?, "season"?,
+"duration_s"?, "metadata"?}`. `share_token` is only shown to the players.
+The fields after `players` (0.3.94, feature `replay_details`) are there when
+known: `winner` the winning seats — of a rated ladder match from its result,
+otherwise as the upload's `?winner=` said; `map`, `mode` and `metadata` (the
+room's, `RoomInfo::metadata`) from the header; `queue` and `season` of a
+ranked replay's match; `duration_s` is `duration_ticks` over the header's
+`tick_rate` (whole seconds; replays stored before 0.3.94 have none). Staff can read
 every replay, to act on reports (`POST /reports`, target `replay:<id>`).
 
 **What the server takes from an upload.** Everything comes from the header except
-`duration_ticks`. The header must be valid and of this `{game}`.
+`duration_ticks` and `winner`. The header must be valid and of this `{game}`.
 
 * Participants are stripped from the stored file and kept in the database, so
   account deletion only touches the database, and names in an upload are never
@@ -528,7 +544,13 @@ limited per account (`[sync] writes_per_minute`, `blob_uploads_per_hour`;
 ## Website routes
 
 `/`, `/games/{id}`, `/games/{id}/mods/{name}`, `/join/{room}` (invite
-landing page; the `#secret` stays in the browser), `/warpzone-game` (the
+landing page; the `#secret` stays in the browser; `?as=spectator`, 0.3.94,
+makes it a link to watch: the button opens
+`warpzone://join/{room}?as=spectator#…`, which the launcher and games from
+0.3.94 open as a spectator), `/replay/{id}` (0.3.94: what the replay is, a
+button that opens `warpzone://replay/…` in the launcher, which downloads it
+and starts the build that plays it back, and the file to download; a share
+token goes in the fragment, `/replay/{id}#<token>`), `/warpzone-game` (the
 recommended features, from `docs/warpzone-game.md`, with every game's
 `[features]`), `/for-ai-agents` and `/for-ai-agents.md` (`docs/for-ai-agents.md`),
 `/legal` (what is stored, who sees it, how to delete it, with `legal_email`),

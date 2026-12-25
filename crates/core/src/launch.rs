@@ -43,6 +43,7 @@ pub struct Intent {
 pub fn from_args<S: AsRef<str>>(args: &[S]) -> Intent {
     let mut i = Intent { launched: std::env::var("WARPZONE_LAUNCHED").is_ok_and(|v| v == "1"), ..Default::default() };
     let mut it = args.iter().map(|s| s.as_ref());
+    let mut link_spectates = false;
     while let Some(a) = it.next() {
         if a == "--warpzone-join" {
             i.join = it.next().map(String::from);
@@ -59,6 +60,7 @@ pub fn from_args<S: AsRef<str>>(args: &[S]) -> Intent {
         {
             i.join = Some(room);
             i.secret = secret;
+            link_spectates |= invite_spectates(a);
         }
     }
     if i.join.is_none()
@@ -75,9 +77,11 @@ pub fn from_args<S: AsRef<str>>(args: &[S]) -> Intent {
     if let Some(j) = i.join.clone()
         && let Some((room, secret)) = parse_invite(&j)
     {
+        link_spectates |= invite_spectates(&j);
         i.join = Some(room);
         i.secret = secret.or(i.secret);
     }
+    i.spectate |= link_spectates;
     i
 }
 
@@ -136,8 +140,17 @@ pub(crate) fn adopt_identity_at(path: &std::path::Path, seed_hex: &str) -> std::
 /// * `warpzone://join/<server>/<room>#<secret>` (servers with federation),
 /// * `warpzone://join/<room>#<secret>` (the room is on the player's own server),
 /// * `https://<server>/join/<room>#<secret>` (the website's join page).
+///
+/// Any of them may carry `?as=spectator` before the `#` (0.3.94): a link to
+/// watch, see [`invite_spectates`].
 pub fn parse_invite(s: &str) -> Option<(String, Option<String>)> {
     let s = s.trim();
+    let (head, hash) = s.split_once('#').map(|(h, x)| (h, Some(x))).unwrap_or((s, None));
+    let without_query = head.split_once('?').map(|(h, _)| h).unwrap_or(head);
+    let s = &match hash {
+        Some(x) => format!("{without_query}#{x}"),
+        None => without_query.to_string(),
+    };
     let (server, rest) = match s.strip_prefix("warpzone://join/") {
         Some(rest) => (None, rest),
         None => {
@@ -158,6 +171,13 @@ pub fn parse_invite(s: &str) -> Option<(String, Option<String>)> {
     Some((server.map(|s| format!("{s}/{id}")).unwrap_or(id), secret))
 }
 
+/// Whether an invite link asks to watch rather than play
+/// (`…/join/<room>?as=spectator#<secret>`, 0.3.94).
+pub fn invite_spectates(s: &str) -> bool {
+    let head = s.trim().split('#').next().unwrap_or("");
+    head.split_once('?').is_some_and(|(_, q)| q.split('&').any(|p| p == "as=spectator"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,6 +191,11 @@ mod tests {
         assert_eq!(parse_invite("warpzone://join/b.example/ab12cd/"), Some(("b.example/ab12cd".into(), None)));
         assert_eq!(parse_invite("warpzone://join/a/b/c"), None);
         assert_eq!(parse_invite("ftp://x/join/ab"), None);
+        assert_eq!(parse_invite("warpzone://join/ab12cd?as=spectator#s3"), Some(("ab12cd".into(), Some("s3".into()))));
+        assert_eq!(parse_invite("https://warpzone.example.org/join/ab12cd?as=spectator"), Some(("warpzone.example.org/ab12cd".into(), None)));
+        assert!(invite_spectates("https://warpzone.example.org/join/ab12cd?as=spectator#s"));
+        assert!(!invite_spectates("warpzone://join/ab12cd#as=spectator"));
+        assert!(!invite_spectates("warpzone://join/ab12cd"));
     }
 
     #[test]
@@ -199,5 +224,7 @@ mod tests {
         assert_eq!((i.join.as_deref(), i.secret.as_deref()), (Some("b.example/r3"), Some("s")));
         let i = from_args(&["game", "--warpzone-code", "k7qm3x"]);
         assert_eq!((i.join, i.code.as_deref()), (None, Some("K7QM3X")));
+        let i = from_args(&["game", "--warpzone-join=https://warpzone.example.org/join/r4?as=spectator#s"]);
+        assert_eq!((i.join.as_deref(), i.secret.as_deref(), i.spectate), (Some("warpzone.example.org/r4"), Some("s"), true));
     }
 }

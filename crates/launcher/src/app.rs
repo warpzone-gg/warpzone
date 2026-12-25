@@ -1228,7 +1228,10 @@ impl App {
                         continue;
                     }
                     if let Some(p) = chosen {
-                        handed.push((crate::tr::text(&req.label).to_string(), gamedata::hand_over(req, p, Some(&inst.dir)).map(|_| ()).map_err(|e| e.to_string())));
+                        handed.push((
+                            crate::tr::text(&req.label).to_string(),
+                            gamedata::hand_over(req, p, Some(&inst.dir)).map(|_| ()).map_err(|e| e.to_string()),
+                        ));
                     }
                 }
             }
@@ -2050,8 +2053,14 @@ impl App {
     /// Watch a room: ask the server, then start the build it is played with,
     /// which joins as a spectator (`WARPZONE_SPECTATE`, as `warpzone_core::launch` reads it).
     pub fn watch(&mut self, r: &RoomInfo) {
-        let (api, rid, game, mut version, lockfile) =
-            (self.api.clone(), warpzone_core::federation::room_ref(r), r.game.clone(), r.game_version.clone(), r.lockfile.clone());
+        self.watch_room(r, warpzone_core::federation::room_ref(r), None);
+    }
+
+    /// Watch the room of a link (`…/join/<room>?as=spectator#<secret>`):
+    /// `rid` as the link names it, the secret lets a private room's
+    /// spectators in.
+    fn watch_room(&mut self, r: &RoomInfo, rid: String, secret: Option<String>) {
+        let (api, game, mut version, lockfile) = (self.api.clone(), r.game.clone(), r.game_version.clone(), r.lockfile.clone());
         let rules = r.rules.clone();
         self.join_status = Some(t("lc-joining"));
         self.jobs.run(move || {
@@ -2067,7 +2076,7 @@ impl App {
                 }
             }
             let r = warpzone_core::federation::api_for(&api, &rid).and_then(|(api, id)| {
-                let joined = api.watch_room(&id, None, None, Vec::new());
+                let joined = api.watch_room(&id, None, secret.as_deref(), Vec::new());
                 if joined.is_ok() {
                     let _ = api.leave_room(&id);
                 }
@@ -2231,7 +2240,8 @@ impl App {
             return;
         }
         if let Some((room, secret)) = warpzone_core::launch::parse_invite(self.code_input.trim()) {
-            self.open_invite(&room, secret);
+            let watch = warpzone_core::launch::invite_spectates(self.code_input.trim());
+            self.open_invite(&room, secret, watch);
             return;
         }
         // A room on the local network with this code: no server needed.
@@ -2297,7 +2307,8 @@ impl App {
     }
 
     /// `room` may be `<server>/<room>` (an invite to another server's room).
-    pub fn open_invite(&mut self, room: &str, secret: Option<String>) {
+    /// `watch`: the link asks to look on (`?as=spectator`).
+    pub fn open_invite(&mut self, room: &str, secret: Option<String>, watch: bool) {
         let api = self.api.clone();
         let (rid, sec) = (room.to_string(), secret.clone());
         self.jobs.run(move || {
@@ -2305,7 +2316,7 @@ impl App {
             Box::new(move |app: &mut App| match r {
                 Ok(info) => {
                     let id = if rid.contains('/') { rid.clone() } else { info.id.clone() };
-                    app.join(&info.game, &id, info.staged, None, secret)
+                    if watch { app.watch_room(&info, id, secret) } else { app.join(&info.game, &id, info.staged, None, secret) }
                 }
                 Err(e) => app.toast(tr!("lc-invite-failed", error = e.to_string())),
             })
@@ -2342,7 +2353,7 @@ impl App {
                     self.play_after = Some(g.clone());
                 }
             } else if let Some((room, secret)) = warpzone_core::launch::parse_invite(a) {
-                self.open_invite(&room, secret);
+                self.open_invite(&room, secret, warpzone_core::launch::invite_spectates(a));
             } else if crate::replays::parse_link(a).is_some() {
                 self.open_replay_link(a);
             }
@@ -2480,7 +2491,8 @@ impl SteamJob {
         }
         let exe = install::launcher_path().map_err(|e| e.to_string())?;
         let dir = exe.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-        steam::add(&steam::Shortcut { name: &self.name, exe: &exe, start_dir: &dir, launch_options: &self.launch, art: art_set }, keep_steam).map_err(|e| e.to_string())
+        steam::add(&steam::Shortcut { name: &self.name, exe: &exe, start_dir: &dir, launch_options: &self.launch, art: art_set }, keep_steam)
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -2982,7 +2994,14 @@ impl App {
                 let online = self.oparty.party.is_some();
                 if (!self.party.is_empty() || online)
                     && ui
-                        .button(RichText::new(if online { format!("{} · {}", tr!("lc-party-count", count = total), t("lc-online-title")) } else { tr!("lc-party-count", count = total) }).strong())
+                        .button(
+                            RichText::new(if online {
+                                format!("{} · {}", tr!("lc-party-count", count = total), t("lc-online-title"))
+                            } else {
+                                tr!("lc-party-count", count = total)
+                            })
+                            .strong(),
+                        )
                         .on_hover_text(t("lc-party-title"))
                         .clicked()
                 {
@@ -3472,7 +3491,8 @@ impl App {
                                         // Not for this round: dimmed, with the reason, still reachable.
                                         let p = ui.painter_at(at);
                                         p.rect_filled(at, CornerRadius::same(12), Color32::from_black_alpha(130));
-                                        let band = egui::Rect::from_min_max(egui::pos2(at.left(), at.center().y - 18.0), egui::pos2(at.right(), at.center().y + 18.0));
+                                        let band =
+                                            egui::Rect::from_min_max(egui::pos2(at.left(), at.center().y - 18.0), egui::pos2(at.right(), at.center().y + 18.0));
                                         p.rect_filled(band, CornerRadius::ZERO, Color32::from_black_alpha(200));
                                         p.text(band.center(), egui::Align2::CENTER_CENTER, why.text(), egui::FontId::proportional(13.0), WARN);
                                     }
@@ -3675,12 +3695,7 @@ impl App {
             let _ = e;
         }
         if hl {
-            p.rect_stroke(
-                rect.expand(2.0),
-                CornerRadius::same(14),
-                Stroke::new(3.0, if focused(&resp) { ACCENT2 } else { ACCENT }),
-                egui::StrokeKind::Outside,
-            );
+            p.rect_stroke(rect.expand(2.0), CornerRadius::same(14), Stroke::new(3.0, if focused(&resp) { ACCENT2 } else { ACCENT }), egui::StrokeKind::Outside);
         }
         if hidden {
             p.rect_filled(rect, round, Color32::from_black_alpha(140));
@@ -3792,7 +3807,10 @@ impl App {
             if warp_default && matches!(primary, Primary::Play) && ui.button(t("lc-play-menus")).clicked() {
                 act = Some("play-menus");
             }
-            if matches!(primary, Primary::Play) && self.games.iter().any(|g| g.desc.id == id && features::has_vanilla(&g.desc)) && ui.button(t("lc-play-vanilla")).clicked() {
+            if matches!(primary, Primary::Play)
+                && self.games.iter().any(|g| g.desc.id == id && features::has_vanilla(&g.desc))
+                && ui.button(t("lc-play-vanilla")).clicked()
+            {
                 act = Some("play-vanilla");
             }
             if play_now && ui.button(t("lc-play-now")).on_hover_text(tr!("lc-play-now-tip", version = installed_version.as_str())).clicked() {
@@ -3940,119 +3958,122 @@ impl App {
                     });
                     // The main action right under the title, where the eye already is.
                     ui.add_space(8.0);
-                let mut warp_clicked = false;
-                let mut menus_clicked = false;
-                let mut warp_focused = false;
-                let mut big = |ui: &mut egui::Ui, text: &str, what: &str| {
-                    let r = primary_button(ui, text, true);
-                    if focus_primary {
-                        r.request_focus();
-                        primary_focused = true;
-                    }
-                    if r.clicked() {
-                        act = Some(what.into());
-                    }
-                };
-                let mut vanilla_clicked = false;
-                let mut now_clicked = false;
-                let now_button = |ui: &mut egui::Ui| {
-                    ui.add_space(6.0);
-                    let b = egui::Button::new(RichText::new(t("lc-play-now")).size(15.0)).min_size(Vec2::new(100.0, 44.0));
-                    ui.add(b).on_hover_text(tr!("lc-play-now-tip", version = installed_version.as_str())).clicked()
-                };
-                ui.horizontal(|ui| { match &primary {
-                    Primary::Play | Primary::Update if can_warp => {
-                        if matches!(primary, Primary::Play) {
-                            if warp_default {
-                                let r = warp_button(ui, true);
-                                if focus_primary {
-                                    r.request_focus();
-                                    warp_focused = true;
-                                }
-                                warp_clicked |= r.clicked();
-                            } else {
-                                big(ui, &t("lc-play"), "play");
-                            }
-                        } else {
-                            big(ui, &t("lc-update"), "install");
-                            now_clicked |= play_now && now_button(ui);
+                    let mut warp_clicked = false;
+                    let mut menus_clicked = false;
+                    let mut warp_focused = false;
+                    let mut big = |ui: &mut egui::Ui, text: &str, what: &str| {
+                        let r = primary_button(ui, text, true);
+                        if focus_primary {
+                            r.request_focus();
+                            primary_focused = true;
                         }
+                        if r.clicked() {
+                            act = Some(what.into());
+                        }
+                    };
+                    let mut vanilla_clicked = false;
+                    let mut now_clicked = false;
+                    let now_button = |ui: &mut egui::Ui| {
                         ui.add_space(6.0);
-                        if warp_default {
-                            let b = egui::Button::new(RichText::new(t("lc-play-menus")).size(15.0)).min_size(Vec2::new(100.0, 44.0));
-                            menus_clicked = ui.add(b).on_hover_text(t("lc-play-menus-tip")).clicked();
-                        } else {
-                            warp_clicked = warp_button(ui, true).clicked();
-                        }
-                        // X belongs to the button it follows.
-                        if pad {
-                            crate::pad::glyph(ui, Glyph::X, 24.0);
-                        }
-                    }
-                    Primary::Play => big(ui, &t("lc-play"), "play"),
-                    Primary::Install => {
-                        let size = g.release.as_ref().and_then(|r| install::asset_for(r, install::platform())).map(|a| mb(a.1.size)).unwrap_or_default();
-                        big(ui, &tr!("lc-install-size", size = size), "install");
-                    }
-                    Primary::Update => {
-                        big(ui, &t("lc-update"), "install");
-                        now_clicked |= play_now && now_button(ui);
-                    }
-                    Primary::Busy(b) => {
-                        // Updating (or queued for it): the installed version can still start.
-                        if play_now {
-                            big(ui, &t("lc-play-now"), "play-now");
-                            ui.add_space(10.0);
-                        }
-                        ui.vertical(|ui| {
-                            ui.label(b);
-                            if let Some((d, t)) = g.progress
-                                && t > 0
-                            {
-                                ui.add(egui::ProgressBar::new(d as f32 / t as f32).desired_width(220.0).show_percentage());
+                        let b = egui::Button::new(RichText::new(t("lc-play-now")).size(15.0)).min_size(Vec2::new(100.0, 44.0));
+                        ui.add(b).on_hover_text(tr!("lc-play-now-tip", version = installed_version.as_str())).clicked()
+                    };
+                    ui.horizontal(|ui| {
+                        match &primary {
+                            Primary::Play | Primary::Update if can_warp => {
+                                if matches!(primary, Primary::Play) {
+                                    if warp_default {
+                                        let r = warp_button(ui, true);
+                                        if focus_primary {
+                                            r.request_focus();
+                                            warp_focused = true;
+                                        }
+                                        warp_clicked |= r.clicked();
+                                    } else {
+                                        big(ui, &t("lc-play"), "play");
+                                    }
+                                } else {
+                                    big(ui, &t("lc-update"), "install");
+                                    now_clicked |= play_now && now_button(ui);
+                                }
+                                ui.add_space(6.0);
+                                if warp_default {
+                                    let b = egui::Button::new(RichText::new(t("lc-play-menus")).size(15.0)).min_size(Vec2::new(100.0, 44.0));
+                                    menus_clicked = ui.add(b).on_hover_text(t("lc-play-menus-tip")).clicked();
+                                } else {
+                                    warp_clicked = warp_button(ui, true).clicked();
+                                }
+                                // X belongs to the button it follows.
+                                if pad {
+                                    crate::pad::glyph(ui, Glyph::X, 24.0);
+                                }
                             }
-                        });
+                            Primary::Play => big(ui, &t("lc-play"), "play"),
+                            Primary::Install => {
+                                let size =
+                                    g.release.as_ref().and_then(|r| install::asset_for(r, install::platform())).map(|a| mb(a.1.size)).unwrap_or_default();
+                                big(ui, &tr!("lc-install-size", size = size), "install");
+                            }
+                            Primary::Update => {
+                                big(ui, &t("lc-update"), "install");
+                                now_clicked |= play_now && now_button(ui);
+                            }
+                            Primary::Busy(b) => {
+                                // Updating (or queued for it): the installed version can still start.
+                                if play_now {
+                                    big(ui, &t("lc-play-now"), "play-now");
+                                    ui.add_space(10.0);
+                                }
+                                ui.vertical(|ui| {
+                                    ui.label(b);
+                                    if let Some((d, t)) = g.progress
+                                        && t > 0
+                                    {
+                                        ui.add(egui::ProgressBar::new(d as f32 / t as f32).desired_width(220.0).show_percentage());
+                                    }
+                                });
+                            }
+                            Primary::FindData => {
+                                // The Install button where it always is, greyed, with its reason under it.
+                                ui.vertical(|ui| {
+                                    let size =
+                                        g.release.as_ref().and_then(|r| install::asset_for(r, install::platform())).map(|a| mb(a.1.size)).unwrap_or_default();
+                                    // Flat grey: plainly not a button to press yet.
+                                    let flat = egui::Button::new(RichText::new(tr!("lc-install-size", size = size)).size(18.0).color(Color32::from_gray(120)))
+                                        .fill(Color32::from_rgb(34, 34, 48))
+                                        .corner_radius(CornerRadius::same(10))
+                                        .min_size(Vec2::new(180.0, 44.0));
+                                    ui.add_enabled(false, flat);
+                                    ui.label(RichText::new(t("lc-files-needed-first")).color(WARN).size(13.5));
+                                });
+                            }
+                            Primary::Running => {
+                                ui.add_enabled(false, egui::Button::new(RichText::new(t("lc-running")).size(18.0)).min_size(Vec2::new(180.0, 44.0)));
+                            }
+                            Primary::Unavailable(s) => {
+                                ui.label(RichText::new(s).color(MUTED));
+                            }
+                        }
+                        // Vanilla mode (2026-11-19): the original's look, nothing Warpzone adds.
+                        if matches!(primary, Primary::Play) && features::has_vanilla(&g.desc) {
+                            ui.add_space(6.0);
+                            let b = egui::Button::new(RichText::new(t("lc-play-vanilla")).size(15.0)).min_size(Vec2::new(100.0, 44.0));
+                            vanilla_clicked = ui.add(b).on_hover_text(t("lc-play-vanilla-tip")).clicked();
+                        }
+                    });
+                    if warp_clicked {
+                        act = Some("warp".into());
                     }
-                    Primary::FindData => {
-                        // The Install button where it always is, greyed, with its reason under it.
-                        ui.vertical(|ui| {
-                            let size = g.release.as_ref().and_then(|r| install::asset_for(r, install::platform())).map(|a| mb(a.1.size)).unwrap_or_default();
-                            // Flat grey: plainly not a button to press yet.
-                            let flat = egui::Button::new(RichText::new(tr!("lc-install-size", size = size)).size(18.0).color(Color32::from_gray(120)))
-                                .fill(Color32::from_rgb(34, 34, 48))
-                                .corner_radius(CornerRadius::same(10))
-                                .min_size(Vec2::new(180.0, 44.0));
-                            ui.add_enabled(false, flat);
-                            ui.label(RichText::new(t("lc-files-needed-first")).color(WARN).size(13.5));
-                        });
+                    if vanilla_clicked {
+                        act = Some("play-vanilla".into());
                     }
-                    Primary::Running => {
-                        ui.add_enabled(false, egui::Button::new(RichText::new(t("lc-running")).size(18.0)).min_size(Vec2::new(180.0, 44.0)));
+                    if menus_clicked {
+                        act = Some("play-menus".into());
                     }
-                    Primary::Unavailable(s) => {
-                        ui.label(RichText::new(s).color(MUTED));
+                    if now_clicked {
+                        act = Some("play-now".into());
                     }
-                }
-                // Vanilla mode (2026-11-19): the original's look, nothing Warpzone adds.
-                if matches!(primary, Primary::Play) && features::has_vanilla(&g.desc) {
-                    ui.add_space(6.0);
-                    let b = egui::Button::new(RichText::new(t("lc-play-vanilla")).size(15.0)).min_size(Vec2::new(100.0, 44.0));
-                    vanilla_clicked = ui.add(b).on_hover_text(t("lc-play-vanilla-tip")).clicked();
-                }
-                });
-                if warp_clicked {
-                    act = Some("warp".into());
-                }
-                if vanilla_clicked {
-                    act = Some("play-vanilla".into());
-                }
-                if menus_clicked {
-                    act = Some("play-menus".into());
-                }
-                if now_clicked {
-                    act = Some("play-now".into());
-                }
-                primary_focused |= warp_focused;
+                    primary_focused |= warp_focused;
                 });
             });
             if let Some(e) = &g.error {
@@ -4423,12 +4444,8 @@ impl App {
                     self.load_rooms();
                 }
                 // Hosting starts on the game's page (its room settings live there).
-                let hostable: Vec<(String, String)> = self
-                    .games
-                    .iter()
-                    .filter(|g| g.installed.is_some() && g.desc.rooms.is_some())
-                    .map(|g| (g.desc.id.clone(), g.desc.name.clone()))
-                    .collect();
+                let hostable: Vec<(String, String)> =
+                    self.games.iter().filter(|g| g.installed.is_some() && g.desc.rooms.is_some()).map(|g| (g.desc.id.clone(), g.desc.name.clone())).collect();
                 if !hostable.is_empty() {
                     ui.add_space(8.0);
                     ui.menu_button(t("lc-rooms-host"), |ui| {
@@ -4543,7 +4560,8 @@ impl App {
                             } else {
                                 // The real next step: install, or first the player's own game files.
                                 let label = self.room_step(&r.game);
-                                ui.add(egui::Button::new(label).min_size(Vec2::new(110.0, 32.0))).on_hover_text(tr!("lc-join-install-first", game = gname.clone()))
+                                ui.add(egui::Button::new(label).min_size(Vec2::new(110.0, 32.0)))
+                                    .on_hover_text(tr!("lc-join-install-first", game = gname.clone()))
                             };
                             // Arriving with the controller: the first room, not the code field (that needs a keyboard).
                             if ri == first_joinable && std::mem::take(&mut focus_first) {
@@ -4577,8 +4595,12 @@ impl App {
         ui.label(RichText::new(t("lc-ladder-about")).color(MUTED));
         let mut load: Option<(String, String)> = if std::mem::take(&mut self.refresh) { self.ladder_pick.clone() } else { None };
         // The page opens on a queue (installed games first), never on an empty screen.
-        let mut queues: Vec<(usize, String, String)> =
-            self.games.iter().enumerate().flat_map(|(i, g)| g.desc.ladder.iter().map(move |q| (i, q.id.clone(), crate::tr::text(&q.title).to_string()))).collect();
+        let mut queues: Vec<(usize, String, String)> = self
+            .games
+            .iter()
+            .enumerate()
+            .flat_map(|(i, g)| g.desc.ladder.iter().map(move |q| (i, q.id.clone(), crate::tr::text(&q.title).to_string())))
+            .collect();
         queues.sort_by_key(|(i, _, _)| self.games[*i].installed.is_none());
         if self.ladder_pick.is_none()
             && load.is_none()
@@ -4788,8 +4810,8 @@ impl App {
                                     } else {
                                         tr!("lc-mod-line", version = m.latest, category = m.category, author = m.author, count = m.downloads)
                                     })
-                                        .color(MUTED)
-                                        .size(13.0),
+                                    .color(MUTED)
+                                    .size(13.0),
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -5300,7 +5322,10 @@ impl App {
                         }
                         if chosen {
                             let galley = ui.painter().layout_no_wrap(t("lc-art-current"), egui::FontId::proportional(12.5), Color32::BLACK);
-                            let chip = egui::Rect::from_min_size(egui::pos2(rect.left() + 6.0, rect.bottom() - galley.size().y - 12.0), galley.size() + Vec2::new(10.0, 6.0));
+                            let chip = egui::Rect::from_min_size(
+                                egui::pos2(rect.left() + 6.0, rect.bottom() - galley.size().y - 12.0),
+                                galley.size() + Vec2::new(10.0, 6.0),
+                            );
                             ui.painter().rect_filled(chip, CornerRadius::same(6), OK);
                             ui.painter().galley(chip.min + Vec2::new(5.0, 3.0), galley, Color32::BLACK);
                         }
@@ -5567,7 +5592,11 @@ impl App {
         }
         if name == "art-picker" && self.picker.is_none() {
             // A game the library shows (installed first), so the picker opens over its tile.
-            let pick = self.games.iter().find(|g| g.desc.steamgriddb.is_some() && g.installed.is_some()).or_else(|| self.games.iter().find(|g| g.desc.steamgriddb.is_some()));
+            let pick = self
+                .games
+                .iter()
+                .find(|g| g.desc.steamgriddb.is_some() && g.installed.is_some())
+                .or_else(|| self.games.iter().find(|g| g.desc.steamgriddb.is_some()));
             if let Some(id) = pick.map(|g| g.desc.id.clone()) {
                 self.open_picker(&id);
             }

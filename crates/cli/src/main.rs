@@ -99,11 +99,17 @@ Publishing to a server that hosts releases (token in WARPZONE_PUBLISH_TOKEN):
   publish <game> <version> --add <assets...>
                                  add files for platforms a published version has none for yet
                                  (a build made later); its files, notes and rules stay as they are
+                                 --files-at URL: the files lie in that GitHub release
+                                 (https://github.com/<owner>/<repo>/releases/download/<tag>), not on
+                                 the server, which gets their size and hash (also with --add)
                                  --rules: a rules number of the release, repeated for each game or mode
                                  with rules of its own; a room plays with it when its number is listed
   releases <game>                every hosted release: rules number, pinned, kept files and their size
   release pin|unpin <game> <version>
                                  keep a release's files whatever is published after it, or let them go
+  release files-at <game> <version> <URL> [files...]
+                                 a published release's files lie in that GitHub release from now on:
+                                 the server checks each against its hash and deletes its own copy
   notes <game> <version> <FILE>  replace the player-facing release notes of a published version
                                  (FILE as for publish --notes: Markdown, a JSON file
                                  {en: …, de: …} or one per version, or a folder of <lang>.md)
@@ -197,6 +203,7 @@ fn publish_cmd(server: &str, a: &[String]) {
         let mut value = |what: &str| rest.next().cloned().unwrap_or_else(|| die(&format!("{x} needs {what}")));
         match x.as_str() {
             "--add" => add = true,
+            "--files-at" => rel.files_at = Some(value("the address of a GitHub release's files")),
             "--prerelease" => rel.prerelease = true,
             "--name" => rel.name = value("a name"),
             "--notes" => notes_file = Some(value("a file or folder")),
@@ -228,7 +235,7 @@ fn publish_cmd(server: &str, a: &[String]) {
         if rel.prerelease || !rel.name.is_empty() || notes_file.is_some() || rel.descriptor.is_some() || rel.art.is_some() || !rel.rules.is_empty() {
             die("--add only adds files to a published version; its notes, name, rules and descriptor stay as they are");
         }
-        let seen = ok(publish::add(server, token.trim(), game, version, &assets, &mut |line| eprintln!("{line}")));
+        let seen = ok(publish::add(server, token.trim(), game, version, &assets, rel.files_at.as_deref(), &mut |line| eprintln!("{line}")));
         for (platform, asset) in &seen.assets {
             println!("{platform:<10} {} ({} bytes, sha256 {})", asset.name, asset.size, asset.sha256.as_deref().unwrap_or("?"));
         }
@@ -365,7 +372,11 @@ fn main() {
                     r.published.get(..10).unwrap_or(""),
                     if r.rules.is_empty() { "-".to_string() } else { r.rules.join(",") },
                     if r.pinned { "pinned" } else { "" },
-                    if r.kept { format!("{} MB", r.bytes.div_ceil(1024 * 1024)) } else { "notes only".to_string() }
+                    match (r.kept, r.elsewhere) {
+                        (false, _) => "notes only".to_string(),
+                        (true, 0) => format!("{} MB", r.bytes.div_ceil(1024 * 1024)),
+                        (true, n) => format!("{} MB, {n} file(s) elsewhere", r.bytes.div_ceil(1024 * 1024)),
+                    }
                 );
             }
             println!("{} releases, {} MB kept", list.len(), total.div_ceil(1024 * 1024));
@@ -375,10 +386,20 @@ fn main() {
             if token.trim().is_empty() {
                 die("WARPZONE_PUBLISH_TOKEN is not set");
             }
-            let pinned = match arg(a, 1, "pin or unpin") {
+            let pinned = match arg(a, 1, "pin, unpin or files-at") {
                 "pin" => true,
                 "unpin" => false,
-                x => die(&format!("wz release {x}: pin or unpin")),
+                "files-at" => {
+                    let (game, version, base) = (arg(a, 2, "game"), arg(a, 3, "version"), arg(a, 4, "the address of a GitHub release's files"));
+                    let names: Vec<String> = a.iter().skip(5).cloned().collect();
+                    let r = ok(warpzone_core::publish::files_at(&server, token.trim(), game, version, base, &names));
+                    for n in &r.moved {
+                        println!("{n}: at {}/{n}", base.trim_end_matches('/'));
+                    }
+                    println!("{game} {version}: {} file(s) elsewhere, {} MB freed on the server", r.moved.len(), r.freed.div_ceil(1024 * 1024));
+                    return;
+                }
+                x => die(&format!("wz release {x}: pin, unpin or files-at")),
             };
             let (game, version) = (arg(a, 2, "game"), arg(a, 3, "version"));
             let r = ok(warpzone_core::publish::pin(&server, token.trim(), game, version, pinned));

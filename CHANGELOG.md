@@ -3,6 +3,51 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.94
+
+- A link can now open a running game to watch: on the website,
+  `/join/<room>?as=spectator` opens the launcher and the game as a
+  spectator.
+- Replays have a page of their own, `/replay/<id>`: it says what the replay
+  is and opens it in the launcher, which fetches it and starts the right
+  version of the game, or offers the file to download.
+- Lists of replays can say more: who won, the map, the mode or ladder queue,
+  the season and how long the game took, as far as the game tells.
+- Games' own websites can show the best achievement collectors and who is
+  climbing the ladder.
+- Games whose builds are in a public GitHub release are now downloaded from
+  there, checked against the same fingerprint as before. Warpzone no longer
+  keeps a second copy, and every such version stays installable.
+
+### Under the hood
+
+- `GET /games/{game}/achievements/leaders?limit=` (feature
+  `achievement_leaders`): rank, username, points, earned; the same points
+  share a rank, games without points rank by the number earned.
+- `ReplayInfo` gains `winner`, `map`, `mode`, `queue`, `season`,
+  `duration_s` and `metadata` (feature `replay_details`). The header takes
+  `map`, `mode` and `metadata`; the upload `?winner=0,2`
+  (`Api::upload_replay_won`, `wz_replay_upload_won`); a rated match's replay
+  shows the winner of its result. New `replays` columns (`tick_rate`, `map`,
+  `mode`, `metadata`, `winner`), added on start.
+- Standings carry `change_7d` (feature `ladder_trend`), from `match_ratings`.
+- `?as=spectator` in invite links (feature `spectator_links`):
+  `launch::invite_spectates`, `Intent::spectate` from a link, the launcher's
+  `open_invite(.., watch)`. `/replay/{id}` (feature `replay_links`); the
+  launcher opens `https://<server>/replay/<id>#<token>` links too.
+- Hosted release files elsewhere (feature `release_files_elsewhere`):
+  `POST /publish/{game}/{version}/external` (`wz publish --files-at <GitHub
+  release download address>`, also with `--add`) states a file by name, size
+  and hash, the server checks the size there and stores none;
+  `POST /publish/{game}/{version}/files-at` (`wz release files-at`) moves a
+  published release's files there after checking each hash. `AssetInfo.url`
+  names the file there; the old route redirects. Such releases are never
+  pruned; a daily check drops files gone from there. `release_files_at` in
+  the config (default `https://github.com/`), `ReleaseEntry.elsewhere`.
+- Rust code that builds a `ReplayHeader` without `..Default::default()`
+  needs the three new fields; a `publish::Release` literal needs `files_at`,
+  and `publish::add` takes `files_at`.
+
 ## 0.3.93
 
 - Warpzone itself is open source, and the website now says so: "Warpzone is

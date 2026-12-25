@@ -138,6 +138,17 @@ web-join-how = Как работает подключение
 web-join-private = Эта комната закрытая или уже недоступна. Если у вас есть ссылка-приглашение, откройте её в лаунчере.
 web-join-line = { $game } · игроки: { $players }/{ $max } · версия { $version }
 web-join-description = Войти в комнату Warpzone
+web-watch-title = Смотреть игру
+web-watch-open = Смотреть в лаунчере Warpzone
+web-watch-description = Смотреть игру на Warpzone
+web-replay-title = Повтор
+web-replay-looking = Ищем повтор…
+web-replay-download = Скачать файл
+web-replay-private = Этот повтор не публичный, или ссылка неполная.
+web-replay-line = { $game } · версия { $version } · { $minutes } мин
+web-replay-won = Победа: { $who }
+web-replay-own = Лаунчер скачает его и запустит нужную версию игры для просмотра. Без лаунчера скачайте файл и откройте его в игре.
+web-replay-description = Открыть повтор Warpzone
 web-not-found = Не найдено
 web-not-found-text = Такой страницы нет. <a href="/">Вернуться на главную</a>.
 web-tip-yes = да

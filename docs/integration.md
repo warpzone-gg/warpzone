@@ -221,7 +221,9 @@ goes to that server and comes back home afterwards
 
 Two environment variables say more. With `WARPZONE_SPECTATE=1` next to a join the
 player wants to watch: `wz_handle_launch` joins as a spectator (Rust:
-`Intent::spectate`, then `join_spectator`). The launcher only offers that for games
+`Intent::spectate`, then `join_spectator`). An invite link with `?as=spectator`
+before its `#` (0.3.94, the website's `/join/{room}?as=spectator`) sets it too,
+so a game handed such a link directly (Android) watches. The launcher only offers that for games
 with `spectators = true` in `[features]`, and only in rooms the game hosts itself:
 a tier-0 lobby room (`staged`) has no game in it to stream, so the launcher hosts
 it with `spectators = nobody` and never shows Watch on one. When it starts a game to host,
@@ -864,6 +866,13 @@ wz_replay_writer_end_tick(w, &game, seats);
 /* game over */
 char *done = wz_replay_writer_finish(w);                 /* {"end_tick","duration_ticks"} */
 ```
+
+For the lists of replays on the website and on a game's own site (0.3.94), put
+`"map"`, `"mode"` (the game's names, one line of up to 64 bytes) and the room's
+`"metadata"` in `header_json`, and upload with the winning seats:
+`wz_replay_upload_won(NULL, "mygame", path, winners, n, NULL)` (Rust:
+`Api::upload_replay_won`). A rated ladder match's replay takes its winner from
+the match's result instead.
 
 **What you write must not hold the original game or a player's name.** A keyframe
 is your own state: refer to the player's assets by ID, so nothing of the original

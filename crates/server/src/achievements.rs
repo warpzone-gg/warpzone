@@ -14,6 +14,7 @@ use axum::extract::{Path, Query, State};
 use rusqlite::{OptionalExtension, params};
 use std::time::Duration;
 use warpzone_protocol::api::*;
+use warpzone_protocol::descriptor::Achievement;
 use warpzone_protocol::now;
 
 /// Enough for a journal of a long offline stretch; the rest follows an hour later.
@@ -46,11 +47,10 @@ pub async fn unlock(State(state): State<AppState>, auth: Auth, Path(game): Path<
            progress = MAX(progress, excluded.progress)",
         params![acc.id, game, req.id, if earned { at } else { 0 }, progress],
     )?;
-    let (unlocked, progress): (i64, u32) = db.query_row(
-        "SELECT unlocked, progress FROM achievements WHERE account = ?1 AND game = ?2 AND id = ?3",
-        params![acc.id, game, req.id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
+    let (unlocked, progress): (i64, u32) =
+        db.query_row("SELECT unlocked, progress FROM achievements WHERE account = ?1 AND game = ?2 AND id = ?3", params![acc.id, game, req.id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
     Ok(Json(AchievementEntry { game, id: req.id, unlocked, progress }))
 }
 
@@ -134,4 +134,75 @@ pub async fn stats(State(state): State<AppState>, Path(game): Path<String>) -> A
         .filter(|(id, _)| g.achievements.iter().any(|a| &a.id == id))
         .collect();
     Ok(Json(AchievementStats { game, players, earned }))
+}
+
+#[derive(serde::Deserialize)]
+pub struct LeadersQuery {
+    pub limit: Option<u32>,
+}
+
+/// `GET /games/{game}/achievements/leaders?limit=` (0.3.94): the players with
+/// the most points in the game, for public pages. The same points share a
+/// rank; a game whose achievements carry no points ranks by the number
+/// earned. Players without an earned achievement are not listed.
+pub async fn leaders(State(state): State<AppState>, Path(game): Path<String>, Query(q): Query<LeadersQuery>) -> ApiResult<Vec<AchievementLeader>> {
+    let g = state.game(&game)?;
+    let db = state.db();
+    let mut st = db.prepare("SELECT a.username, x.id FROM achievements x JOIN accounts a ON a.id = x.account WHERE x.game = ?1 AND x.unlocked > 0")?;
+    let rows = st.query_map([&game], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+    Ok(Json(rank_leaders(&g.achievements, rows, q.limit.unwrap_or(100).clamp(1, 500) as usize)))
+}
+
+/// `earned`: (username, achievement id) for every earned one.
+fn rank_leaders(achievements: &[Achievement], earned: Vec<(String, String)>, limit: usize) -> Vec<AchievementLeader> {
+    let by_points = achievements.iter().any(|a| a.points.unwrap_or(0) > 0);
+    let mut per: std::collections::HashMap<String, (u32, u32)> = std::collections::HashMap::new();
+    for (user, id) in earned {
+        // Ids the descriptor no longer has count for nothing.
+        let Some(a) = achievements.iter().find(|a| a.id == id) else { continue };
+        let e = per.entry(user).or_default();
+        e.0 += a.points.unwrap_or(0);
+        e.1 += 1;
+    }
+    let key = |(points, earned): (u32, u32)| if by_points { points } else { earned };
+    let mut list: Vec<(String, (u32, u32))> = per.into_iter().collect();
+    list.sort_by(|a, b| key(b.1).cmp(&key(a.1)).then(b.1.1.cmp(&a.1.1)).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+    let mut out: Vec<AchievementLeader> = Vec::new();
+    for (i, (username, (points, earned))) in list.into_iter().take(limit).enumerate() {
+        let rank = match out.last() {
+            Some(last) if key((last.points, last.earned)) == key((points, earned)) => last.rank,
+            _ => i as u32 + 1,
+        };
+        out.push(AchievementLeader { rank, username, points, earned });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ach(id: &str, points: Option<u32>) -> Achievement {
+        serde_json::from_value(serde_json::json!({ "id": id, "name": { "en": id }, "description": { "en": id }, "points": points })).unwrap()
+    }
+
+    #[test]
+    fn leaders_share_ranks_by_points() {
+        let a = [ach("a", Some(10)), ach("b", Some(20)), ach("c", Some(5))];
+        let e = |u: &str, id: &str| (u.to_string(), id.to_string());
+        let rows = vec![e("Avery", "b"), e("Bert", "a"), e("Bert", "a2"), e("Cleo", "a"), e("Cleo", "c"), e("Dana", "b"), e("Eve", "c")];
+        let l = rank_leaders(&a, rows.clone(), 100);
+        let got: Vec<(u32, &str, u32, u32)> = l.iter().map(|x| (x.rank, x.username.as_str(), x.points, x.earned)).collect();
+        assert_eq!(got, vec![(1, "Avery", 20, 1), (1, "Dana", 20, 1), (3, "Cleo", 15, 2), (4, "Bert", 10, 1), (5, "Eve", 5, 1)]);
+        assert_eq!(rank_leaders(&a, rows, 2).len(), 2);
+    }
+
+    #[test]
+    fn leaders_without_points_rank_by_count() {
+        let a = [ach("a", None), ach("b", None)];
+        let rows = vec![("X".to_string(), "a".to_string()), ("Y".into(), "a".into()), ("Y".into(), "b".into())];
+        let l = rank_leaders(&a, rows, 100);
+        assert_eq!((l[0].username.as_str(), l[0].rank, l[0].earned), ("Y", 1, 2));
+        assert_eq!((l[1].username.as_str(), l[1].rank), ("X", 2));
+    }
 }

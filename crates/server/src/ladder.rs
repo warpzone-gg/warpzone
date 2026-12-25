@@ -521,6 +521,18 @@ pub struct SeasonQuery {
     pub season: Option<String>,
 }
 
+/// The standings with each one's rating 7 days ago (0.3.94): its rating
+/// before the first rated match of the last 7 days of the season, from that
+/// match's `match_ratings` row; NULL without one.
+const STANDINGS: &str = "SELECT a.username, r.mu, r.sigma, r.games, r.wins,
+   (SELECT mr.before FROM match_ratings mr JOIN matches m ON m.id = mr.match
+    WHERE mr.account = r.account AND m.game = r.game AND m.queue = r.queue AND m.season = r.season
+      AND m.state = 'rated' AND m.finished >= ?6
+    ORDER BY m.finished, m.created LIMIT 1)
+ FROM ratings r JOIN accounts a ON a.id = r.account
+ WHERE r.game = ?1 AND r.queue = ?2 AND r.season = ?3 AND r.games >= ?4
+ ORDER BY (r.mu - 3 * r.sigma) DESC LIMIT ?5";
+
 pub fn standings_inner(state: &AppState, game: &GameDescriptor, queue: &str, season: Option<String>, limit: u32) -> Result<StandingsResponse, ApiError> {
     if !game.ladder.iter().any(|q| q.id == queue) {
         return Err(ApiError::not_found("no such queue"));
@@ -535,15 +547,14 @@ pub fn standings_inner(state: &AppState, game: &GameDescriptor, queue: &str, sea
     if !seasons.contains(&current) {
         seasons.insert(0, current.clone());
     }
-    let mut st = db.prepare(
-        "SELECT a.username, r.mu, r.sigma, r.games, r.wins FROM ratings r JOIN accounts a ON a.id = r.account
-         WHERE r.game = ?1 AND r.queue = ?2 AND r.season = ?3 AND r.games >= ?4
-         ORDER BY (r.mu - 3 * r.sigma) DESC LIMIT ?5",
-    )?;
+    let mut st = db.prepare(STANDINGS)?;
+    let week_ago = now() - 7 * 86_400;
     let standings = st
-        .query_map(params![game.id, queue, season, PLACEMENT_GAMES, limit], |r| {
+        .query_map(params![game.id, queue, season, PLACEMENT_GAMES, limit, week_ago], |r| {
             let (mu, sigma): (f64, f64) = (r.get(1)?, r.get(2)?);
-            Ok(Standing { rank: 0, username: r.get(0)?, rating: display(mu, sigma), mu, sigma, games: r.get(3)?, wins: r.get(4)? })
+            let rating = display(mu, sigma);
+            let change_7d = r.get::<_, Option<i32>>(5)?.map(|before| rating - before).unwrap_or(0);
+            Ok(Standing { rank: 0, username: r.get(0)?, rating, mu, sigma, games: r.get(3)?, wins: r.get(4)?, change_7d })
         })?
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
@@ -643,6 +654,31 @@ mod tests {
         assert_eq!(team_ranks(&teams, &split), None);
         let missing = MatchReport { placements: vec![vec![1, 2]], state_hash: None };
         assert_eq!(team_ranks(&teams, &missing), None);
+    }
+
+    #[test]
+    fn standings_know_the_week_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = crate::db::open(&dir.path().join("t.db")).unwrap();
+        c.execute_batch(
+            "INSERT INTO accounts (id, username, username_lc, created) VALUES (1, 'Up', 'up', 0), (2, 'Old', 'old', 0);
+             INSERT INTO ratings VALUES ('g', 'q', 's', 1, 30, 2, 9, 5, 0), ('g', 'q', 's', 2, 28, 2, 9, 5, 0);
+             INSERT INTO matches VALUES ('m0', 'g', 'q', 's', 'r', 'stock', '[[1],[2]]', 'rated', 0, 100);
+             INSERT INTO matches VALUES ('m1', 'g', 'q', 's', 'r', 'stock', '[[1],[2]]', 'rated', 1000, 1100);
+             INSERT INTO matches VALUES ('m2', 'g', 'q', 's', 'r', 'stock', '[[1],[2]]', 'rated', 2000, 2100);
+             INSERT INTO matches VALUES ('m3', 'g', 'q', 's', 'r', 'stock', '[[1],[2]]', 'disputed', 1500, 1600);
+             INSERT INTO match_ratings VALUES ('m0', 1, 1400, 1450), ('m0', 2, 1500, 1480);
+             INSERT INTO match_ratings VALUES ('m1', 1, 1490, 1510), ('m2', 1, 1510, 1530), ('m3', 1, 1000, NULL);",
+        )
+        .unwrap();
+        let rows: Vec<(String, i32, Option<i32>)> = c
+            .prepare(STANDINGS)
+            .unwrap()
+            .query_map(params!["g", "q", "s", PLACEMENT_GAMES, 10, 1000], |r| Ok((r.get(0)?, display(r.get(1)?, r.get(2)?), r.get(5)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(rows, vec![("Up".into(), 1980, Some(1490)), ("Old".into(), 1940, None)], "the first rated match of the week");
     }
 
     #[test]

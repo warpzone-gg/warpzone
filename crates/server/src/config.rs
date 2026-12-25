@@ -89,6 +89,11 @@ pub struct Config {
     /// and launchers move their local saves (`GET /api/v1/renames`).
     #[serde(default)]
     pub game_renames: std::collections::BTreeMap<String, String>,
+    /// Where a hosted release's files may lie instead of on this server
+    /// (0.3.94, `wz publish --files-at`): URL prefixes. Under
+    /// `https://github.com/` only a release's download addresses.
+    #[serde(default = "default_files_at")]
+    pub release_files_at: Vec<String>,
     #[serde(default)]
     pub limits: LimitsConfig,
     /// Optional: the server's own faults (500s, failed background jobs,
@@ -248,6 +253,10 @@ fn default_http() -> String {
 
 fn default_udp() -> String {
     "[::]:3478".into()
+}
+
+fn default_files_at() -> Vec<String> {
+    vec!["https://github.com/".into()]
 }
 
 fn default_source() -> String {

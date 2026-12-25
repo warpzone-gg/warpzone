@@ -127,6 +127,17 @@ web-join-how = So funktioniert der Beitritt
 web-join-private = Dieser Raum ist privat oder nicht mehr offen. Wenn du einen Einladungslink hast, öffne ihn im Launcher.
 web-join-line = { $game } · { $players }/{ $max } Spieler · Version { $version }
 web-join-description = Einem Warpzone-Raum beitreten
+web-watch-title = Bei einem Spiel zuschauen
+web-watch-open = Im Warpzone-Launcher zuschauen
+web-watch-description = Bei einem Spiel auf Warpzone zuschauen
+web-replay-title = Wiederholung
+web-replay-looking = Wiederholung wird gesucht …
+web-replay-download = Datei herunterladen
+web-replay-private = Diese Wiederholung ist nicht öffentlich, oder der Link ist unvollständig.
+web-replay-line = { $game } · Version { $version } · { $minutes } Min.
+web-replay-won = { $who } hat gewonnen
+web-replay-own = Der Launcher lädt sie herunter und startet die passende Version des Spiels zum Abspielen. Ohne Launcher die Datei herunterladen und im Spiel öffnen.
+web-replay-description = Eine Warpzone-Wiederholung öffnen
 web-not-found = Nicht gefunden
 web-not-found-text = Diese Seite existiert nicht. <a href="/">Zurück zur Startseite</a>.
 web-tip-yes = ja

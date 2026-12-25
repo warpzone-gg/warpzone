@@ -34,6 +34,10 @@ pub const PREFIX_BYTES: usize = 16;
 pub const MAX_SEATS: usize = 256;
 /// Most entries in [`ReplayHeader::stats`].
 pub const MAX_STATS: usize = 256;
+/// Most bytes of [`ReplayHeader::map`] and of [`ReplayHeader::mode`].
+pub const MAX_NAME_BYTES: usize = 64;
+/// Most bytes of [`ReplayHeader::metadata`], keys and values together.
+pub const MAX_METADATA_BYTES: usize = 1024;
 
 /// What a replay is a recording of.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
@@ -76,6 +80,16 @@ pub struct ReplayHeader {
     /// The replay this one branched from, for a resumed game.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<ReplayParent>,
+    /// The map's name as the game shows it (0.3.94), for lists of replays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<String>,
+    /// The game's mode (0.3.94); a ranked replay's list entry names the
+    /// ladder queue instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// The room's metadata (`RoomInfo::metadata`) when the game began (0.3.94).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub metadata: std::collections::BTreeMap<String, String>,
 }
 
 /// One seat. Holds no names, so it survives the server's stripping.
@@ -195,6 +209,13 @@ impl ReplayHeader {
         }
         if self.parent.as_ref().is_some_and(|p| !token_ok(&p.replay, 64)) {
             return Err("parent is a replay id".into());
+        }
+        let line = |s: &String| s.is_empty() || s.len() > MAX_NAME_BYTES || s.chars().any(char::is_control);
+        if self.map.as_ref().is_some_and(line) || self.mode.as_ref().is_some_and(line) {
+            return Err(format!("map and mode are 1-{MAX_NAME_BYTES} bytes on one line"));
+        }
+        if self.metadata.iter().map(|(k, v)| k.len() + v.len()).sum::<usize>() > MAX_METADATA_BYTES {
+            return Err(format!("metadata is at most {MAX_METADATA_BYTES} bytes"));
         }
         Ok(())
     }

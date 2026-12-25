@@ -419,10 +419,13 @@ fn ladder_and_boards() {
         h.match_id = Some(match_id.to_string());
         replay_file(&h, b"inputs")
     };
-    let (code, up) = h1.post_bytes("/games/demo/replays", ranked(a1, &m1));
+    // The uploader's word on the winner does not count for a rated match: its result does.
+    let (code, up) = h1.post_bytes("/games/demo/replays?duration_ticks=600&winner=1", ranked(a1, &m1));
     assert_eq!(code, 200, "{up}");
     assert_eq!((up["ranked"].as_bool(), up["visibility"].as_str()), (Some(true), Some("public")));
     assert_eq!(up["match_id"], m1.as_str());
+    assert_eq!((up["winner"].clone(), up["queue"].as_str(), up["duration_s"].as_u64()), (serde_json::json!([0]), Some("1v1"), Some(10)), "{up}");
+    assert_eq!(up["season"], info.season.as_str());
     let anon = Http::anonymous(&s);
     let id = up["id"].as_str().unwrap().to_string();
     assert_eq!(anon.get(&format!("/replays/{id}")).0, 200, "anyone sees a ranked replay");
@@ -1174,6 +1177,10 @@ fn achievements() {
     assert_eq!((r["unlocked"].as_i64(), r["progress"].as_u64()), (Some(600), Some(12)), "{r}");
     assert_eq!(progress(20, 700).1["unlocked"], 600, "earned once, progress goes on");
     assert_eq!(anon.get("/accounts/playera/achievements").1["points"], 35);
+    // The best collectors (0.3.94): public, without an account.
+    let leaders = anon.get("/games/demo/achievements/leaders?limit=10").1;
+    assert_eq!(leaders, serde_json::json!([{ "rank": 1, "username": "PlayerA", "points": 35, "earned": 3 }]));
+    assert_eq!(anon.get("/games/nope/achievements/leaders").0, 404);
     assert_eq!(anon.get("/games/demo").1["achievements"][1]["goal"], 10);
 
     // The showcase: up to five earned ones, in the player's order.
@@ -1289,6 +1296,26 @@ fn replays_upload_share_and_delete() {
     assert_eq!(bytes(&pc, "/file?token=wrong"), 404);
     assert_eq!(pa.post(&format!("{meta}/share"), serde_json::json!({ "revoke": true })).1["token"], serde_json::Value::Null);
     assert_eq!(anon.get(&format!("{meta}?token={token}")).0, 404);
+
+    // What lists of replays say (0.3.94): map, mode, the room's metadata,
+    // the winner and the length in seconds.
+    let mut told = replay_header(&[(0, Some(a), None), (1, Some(b), None)]);
+    told.map = Some("Twin Valley".into());
+    told.mode = Some("coop".into());
+    told.metadata.insert("players".into(), "4".into());
+    let (code, rich) = pa.post_bytes("/games/demo/replays?duration_ticks=7260&winner=1,0,1", replay_file(&told, b"rich"));
+    assert_eq!(code, 200, "{rich}");
+    assert_eq!((rich["map"].as_str(), rich["mode"].as_str(), rich["metadata"]["players"].as_str()), (Some("Twin Valley"), Some("coop"), Some("4")));
+    assert_eq!((rich["winner"].clone(), rich["duration_s"].as_u64()), (serde_json::json!([0, 1]), Some(121)));
+    assert!(rich.get("queue").is_none() && rich.get("season").is_none(), "not ranked: {rich}");
+    assert!(info.get("winner").is_none() && info.get("map").is_none(), "nothing said, nothing shown: {info}");
+    let up = |who: &Http, h: &ReplayHeader, body: &[u8]| who.post_bytes("/games/demo/replays", replay_file(h, body));
+    assert_eq!(pa.post_bytes("/games/demo/replays?winner=9", replay_file(&told, b"seat")).0, 400, "no seat 9");
+    assert_eq!(pa.post_bytes("/games/demo/replays?winner=x", replay_file(&told, b"seat")).0, 400);
+    let mut bad = told.clone();
+    bad.map = Some("two\nlines".into());
+    assert_eq!(up(&pa, &bad, b"bad").0, 400);
+    assert_eq!(pa.delete(&format!("/replays/{}", rich["id"].as_str().unwrap())).0, 200);
 
     // Refused uploads store nothing.
     let up = |who: &Http, h: &ReplayHeader, body: &[u8]| who.post_bytes("/games/demo/replays", replay_file(h, body));
@@ -1923,4 +1950,31 @@ fn a_refused_join_tells_the_game_which_rules_the_room_plays() {
         _ => None,
     });
     assert_eq!((rules.as_str(), version.as_str()), ("b", "1.0.0"));
+}
+
+#[test]
+fn links_to_watch_and_to_open_a_replay() {
+    let s = start();
+    let (code, join) = page(&s, "/join/ab12cd");
+    assert_eq!(code, 200);
+    assert!(join.contains("href=\"warpzone://join/ab12cd\"") && !join.contains("as=spectator"), "{join}");
+    let (code, watch) = page(&s, "/join/ab12cd?as=spectator");
+    assert_eq!(code, 200);
+    assert!(watch.contains("href=\"warpzone://join/ab12cd?as=spectator\""), "{watch}");
+    assert!(watch.contains("Watch in the Warpzone launcher"));
+    let id = "0123456789abcdef0123456789abcdef";
+    let (code, replay) = page(&s, &format!("/replay/{id}"));
+    assert_eq!(code, 200);
+    assert!(replay.contains(&format!("href=\"warpzone://replay/{id}\"")) && replay.contains(&format!("/api/v1/replays/{id}/file")), "{replay}");
+    assert_eq!(
+        agent().get(format!("{}/replay/not-an-id", s.url)).call().map(|r| r.status().as_u16()).unwrap_or_else(|e| match e {
+            ureq::Error::StatusCode(c) => c,
+            _ => 0,
+        }),
+        404
+    );
+    let features = Http::anonymous(&s).get("/info").1["features"].clone();
+    for f in ["achievement_leaders", "replay_details", "ladder_trend", "spectator_links", "replay_links"] {
+        assert!(features.as_array().unwrap().iter().any(|x| x == f), "{f} in {features}");
+    }
 }

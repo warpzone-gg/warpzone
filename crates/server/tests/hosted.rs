@@ -235,6 +235,7 @@ fn a_game_goes_from_publish_to_installed() {
         art: None,
         rules: vec!["s2".into(), "w".into()],
         notes_i18n: Default::default(),
+        files_at: None,
     };
     let files = build(work.path(), "0.0.1");
     let done = publish::publish(&s.url, TOKEN, "demo", "0.0.1", &rel, &files, &mut |_| {}).unwrap();
@@ -671,7 +672,7 @@ fn a_late_platform_joins_a_published_version() {
     assert_eq!(get(&s, "/api/v1/releases/demo/0.0.1/demo-0.0.1-macos.zip", "").0, 200);
 
     // Nothing but a platform's first file can join.
-    let add = |v: &str, files: &[PathBuf]| publish::add(&s.url, TOKEN, "demo", v, files, &mut |_| {});
+    let add = |v: &str, files: &[PathBuf]| publish::add(&s.url, TOKEN, "demo", v, files, None, &mut |_| {});
     let e = add("0.0.2", &[build(work.path(), "0.0.2b")[0].clone()]).unwrap_err();
     assert!(e.to_string().contains("has a linux build already"), "{e}");
     let stray = work.path().join("demo-0.0.2-notes.txt");
@@ -700,4 +701,115 @@ fn a_late_platform_joins_a_published_version() {
     // Publishing a published version again is still refused.
     let e = publish::publish(&s.url, TOKEN, "demo", "0.0.2", &notes_ok(), &build(work.path(), "0.0.2"), &mut |_| {}).unwrap_err();
     assert_eq!(e.code(), "conflict", "{e}");
+}
+
+/// A stand-in for GitHub's release downloads: serves `dir` over plain HTTP
+/// (HEAD and GET), 404 for anything else.
+fn file_server(dir: PathBuf) -> String {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for c in l.incoming().flatten() {
+            let dir = dir.clone();
+            std::thread::spawn(move || {
+                let mut c = c;
+                let mut head = Vec::new();
+                let mut b = [0u8; 1];
+                while !head.ends_with(b"\r\n\r\n") && c.read(&mut b).is_ok_and(|n| n == 1) {
+                    head.push(b[0]);
+                }
+                let text = String::from_utf8_lossy(&head).to_string();
+                let mut words = text.split_whitespace();
+                let (method, path) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+                let file = (!path.contains("..")).then(|| dir.join(path.trim_start_matches('/'))).filter(|p| p.is_file());
+                match file {
+                    Some(f) => {
+                        let bytes = std::fs::read(f).unwrap();
+                        let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len());
+                        if method == "GET" {
+                            let _ = c.write_all(&bytes);
+                        }
+                    }
+                    None => {
+                        let _ = write!(c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    }
+                }
+            });
+        }
+    });
+    url
+}
+
+#[test]
+fn files_that_lie_elsewhere() {
+    let gh = tempfile::tempdir().unwrap();
+    let at = file_server(gh.path().to_path_buf());
+    let s = start_with(true, &format!("release_files_at = [\"{at}/\"]"), "");
+    let work = tempfile::tempdir().unwrap();
+    let base = |tag: &str| format!("{at}/o/r/releases/download/{tag}");
+    // The release's files as the GitHub release holds them.
+    let mirror = |files: &[PathBuf], tag: &str| {
+        let d = gh.path().join(format!("o/r/releases/download/{tag}"));
+        std::fs::create_dir_all(&d).unwrap();
+        for f in files {
+            std::fs::copy(f, d.join(f.file_name().unwrap())).unwrap();
+        }
+    };
+    let on_disk = |v: &str| std::fs::read_dir(s.dir.path().join(format!("data/releases/demo/{v}"))).unwrap().flatten().filter(|e| e.file_name() != "release.json").count();
+
+    // Published with --files-at: listed, checked, not stored.
+    let first = build(work.path(), "0.1.0");
+    mirror(&first, "v0.1.0");
+    let rel = Release { descriptor: Some(descriptor(work.path(), GAME)), files_at: Some(base("v0.1.0")), ..notes_ok() };
+    let done = publish::publish(&s.url, TOKEN, "demo", "0.1.0", &rel, &first, &mut |_| {}).unwrap();
+    let linux = &done.release.assets["linux"];
+    assert_eq!(linux.url, format!("{}/demo-0.1.0-linux-x86_64.tar.gz", base("v0.1.0")));
+    assert_eq!(linux.size, std::fs::metadata(&first[0]).unwrap().len());
+    assert_eq!(on_disk("0.1.0"), 0, "no file on the server");
+    // Old launchers ask the server: a redirect.
+    let (code, head, _) = get(&s, "/api/v1/releases/demo/0.1.0/demo-0.1.0.apk", "");
+    assert_eq!(code, 302);
+    assert!(head.contains(&format!("location: {}/demo-0.1.0.apk", base("v0.1.0")).to_lowercase()), "{head}");
+
+    // Refused: a size that is not the one there, a file not there, an address elsewhere.
+    let second = build(work.path(), "0.2.0");
+    mirror(&second[..1], "v0.2.0");
+    std::fs::write(gh.path().join("o/r/releases/download/v0.2.0/demo-0.2.0-linux-x86_64.tar.gz"), b"other").unwrap();
+    let e = publish::publish(&s.url, TOKEN, "demo", "0.2.0", &Release { files_at: Some(base("v0.2.0")), ..notes_ok() }, &second, &mut |_| {}).unwrap_err();
+    assert!(e.to_string().contains("bytes there"), "{e}");
+    let e = publish::publish(&s.url, TOKEN, "demo", "0.2.0", &Release { files_at: Some(base("v9")), ..notes_ok() }, &second, &mut |_| {}).unwrap_err();
+    assert!(e.to_string().contains("not there"), "{e}");
+    let e = publish::publish(&s.url, TOKEN, "demo", "0.2.0", &Release { files_at: Some("https://example.org/x".into()), ..notes_ok() }, &second, &mut |_| {})
+        .unwrap_err();
+    assert!(e.to_string().contains("may only lie under"), "{e}");
+
+    // Uploaded as always, then moved: the hashes must be the published ones.
+    publish::publish(&s.url, TOKEN, "demo", "0.2.0", &notes_ok(), &second, &mut |_| {}).unwrap();
+    assert_eq!(on_disk("0.2.0"), 2);
+    let e = publish::files_at(&s.url, TOKEN, "demo", "0.2.0", &base("v0.2.0"), &[]).unwrap_err();
+    assert!(e.to_string().contains("is not the published"), "{e}");
+    assert_eq!(on_disk("0.2.0"), 2, "nothing goes before every file is checked");
+    mirror(&second, "v0.2.0");
+    let moved = publish::files_at(&s.url, TOKEN, "demo", "0.2.0", &base("v0.2.0"), &[]).unwrap();
+    assert_eq!(moved.moved.len(), 2);
+    assert!(moved.freed > 0);
+    assert_eq!(on_disk("0.2.0"), 0);
+    let again = publish::files_at(&s.url, TOKEN, "demo", "0.2.0", &base("v0.2.0"), &[]).unwrap();
+    assert_eq!((again.moved.len(), again.freed), (2, 0), "asked again: done already");
+    let r: ReleaseInfo = json(get(&s, "/api/v1/games/demo/releases/0.2.0", ""));
+    assert_eq!(r.assets["android"].url, format!("{}/demo-0.2.0.apk", base("v0.2.0")));
+    assert_eq!(r.rules, notes_ok().rules, "everything else stays");
+
+    // They take no space: newer releases do not prune them.
+    publish::publish(&s.url, TOKEN, "demo", "0.3.0", &notes_ok(), &build(work.path(), "0.3.0"), &mut |_| {}).unwrap();
+    let list: Vec<warpzone_core::protocol::api::ReleaseEntry> = json(get(&s, "/api/v1/games/demo/releases", ""));
+    for v in ["0.1.0", "0.2.0"] {
+        let e = list.iter().find(|e| e.version == v).unwrap();
+        assert!(e.kept && e.elsewhere == 2 && e.bytes == 0, "{e:?}");
+    }
+    // --add with --files-at.
+    let mac = work.path().join("demo-0.1.0-macos.zip");
+    std::fs::write(&mac, "mac").unwrap();
+    let e = publish::add(&s.url, TOKEN, "demo", "0.1.0", &[mac], Some(&base("v0.1.0")), &mut |_| {}).unwrap_err();
+    assert!(e.to_string().contains("matches no platform"), "{e}");
 }

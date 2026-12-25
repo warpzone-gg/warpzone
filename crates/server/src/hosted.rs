@@ -24,6 +24,15 @@
 //! (`publish_token_file`) and no account: it is for build scripts, not players.
 //! Uploads stream to disk. The server may be a small machine, and nothing here
 //! holds a whole asset in memory or assumes 64-bit `usize`.
+//!
+//! A file may also lie elsewhere (0.3.94, the request: "When releases are on
+//! github, warpzone shouldn't host them itself"): `wz publish --files-at`
+//! states its name, size and hash and the address of a GitHub release
+//! (`release_files_at`), and the server keeps only that. Players download it
+//! from there, old launchers by a redirect, and the hash is checked as
+//! always. Such files take no space, so [`prune`] keeps them; a file gone
+//! from there ([`check_elsewhere`], daily) is dropped like a pruned one.
+//! `wz release files-at` moves the files of a published release there.
 
 use crate::auth::client_ip;
 use crate::error::{ApiError, ApiResult};
@@ -43,7 +52,9 @@ use std::path::{Path as FsPath, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
-use warpzone_protocol::api::{AssetInfo, ChangelogEntry, FinaliseRequest, PinRequest, PublishResult, PublishedAsset, ReleaseEntry, ReleaseInfo};
+use warpzone_protocol::api::{
+    AssetInfo, ChangelogEntry, ExternalAsset, FilesAtRequest, FilesAtResult, FinaliseRequest, PinRequest, PublishResult, PublishedAsset, ReleaseEntry, ReleaseInfo,
+};
 use warpzone_protocol::descriptor::{Install, glob_match};
 use warpzone_protocol::mods::parse_version;
 use warpzone_protocol::names::valid_game_id;
@@ -95,8 +106,13 @@ struct Stored {
 }
 
 impl Stored {
+    /// Bytes on this server.
     fn bytes(&self) -> u64 {
-        self.assets.values().map(|a| a.size).sum()
+        self.assets.values().filter(|a| a.url.is_none()).map(|a| a.size).sum()
+    }
+
+    fn elsewhere(&self) -> u32 {
+        self.assets.values().filter(|a| a.url.is_some()).count() as u32
     }
 }
 
@@ -104,6 +120,9 @@ impl Stored {
 struct StoredAsset {
     size: u64,
     sha256: String,
+    /// Where it lies instead of here (0.3.94).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
 }
 
 fn root(data_dir: &FsPath) -> PathBuf {
@@ -170,7 +189,8 @@ fn release_info(public_url: &str, key: &str, version: &str, install: &Install, s
     let mut assets = BTreeMap::new();
     for (platform, pattern) in &install.assets {
         if let Some((name, a)) = s.assets.iter().find(|(n, _)| glob_match(pattern, n)) {
-            assets.insert(platform.clone(), AssetInfo { name: name.clone(), url: url(name), size: a.size, sha256: Some(a.sha256.clone()) });
+            let url = a.url.clone().unwrap_or_else(|| url(name));
+            assets.insert(platform.clone(), AssetInfo { name: name.clone(), url, size: a.size, sha256: Some(a.sha256.clone()) });
         }
     }
     ReleaseInfo {
@@ -200,6 +220,7 @@ pub fn list(data_dir: &FsPath, key: &str) -> Vec<ReleaseEntry> {
             pinned: s.pinned,
             kept: !s.pruned,
             bytes: if s.pruned { 0 } else { s.bytes() },
+            elsewhere: s.elsewhere(),
         })
         .collect()
 }
@@ -249,6 +270,8 @@ fn kept(list: &[(semver::Version, String, Stored)], install: &Install, budget: u
     keep.extend(list.first().map(|(_, v, _)| v.clone()));
     keep.extend(list.iter().find(|(_, _, s)| install.prerelease || !s.prerelease).map(|(_, v, _)| v.clone()));
     keep.extend(list.iter().filter(|(_, _, s)| s.pinned && !s.pruned).map(|(_, v, _)| v.clone()));
+    // Files elsewhere take no space here: every such release stays installable.
+    keep.extend(list.iter().filter(|(_, _, s)| !s.pruned && !s.assets.is_empty() && s.bytes() == 0).map(|(_, v, _)| v.clone()));
     // A platform the newest has no build for is offered the newest that has one (0.3.89).
     for pattern in install.assets.values() {
         let has = |s: &Stored| !s.pruned && s.assets.keys().any(|n| glob_match(pattern, n));
@@ -285,8 +308,10 @@ pub fn prune(data_dir: &FsPath, key: &str, install: &Install, budget: u64) -> u6
         let dir = release_dir(data_dir, key, v);
         let _guard = stored_lock().lock().unwrap_or_else(|e| e.into_inner());
         let Some(mut s) = read_stored(&dir).filter(|s| s.finalised && !s.pruned) else { continue };
-        s.pruned = true;
-        let assets = std::mem::take(&mut s.assets);
+        // Files elsewhere stay listed; the release is pruned when none is left.
+        let (elsewhere, assets): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut s.assets).into_iter().partition(|(_, a)| a.url.is_some());
+        s.pruned = elsewhere.is_empty();
+        s.assets = elsewhere;
         // The record first: a download that finds no entry is a plain 404.
         if let Err(e) = write_stored(&dir, &s) {
             log::error!("{}: {e}", dir.display());
@@ -487,7 +512,7 @@ pub async fn put_asset(
         }
         // On the disk before anything says it is, whatever happens to the power.
         tokio::fs::File::open(&tmp).await?.sync_all().await?;
-        let (from, dir, name, entry, k) = (tmp.clone(), dir.clone(), asset.clone(), StoredAsset { size, sha256 }, key.clone());
+        let (from, dir, name, entry, k) = (tmp.clone(), dir.clone(), asset.clone(), StoredAsset { size, sha256, url: None }, key.clone());
         let (version, install) = (version.clone(), install.clone());
         let answer = PublishedAsset { name: name.clone(), size: entry.size, sha256: entry.sha256.clone() };
         tokio::task::spawn_blocking(move || -> Result<(), ApiError> {
@@ -567,6 +592,290 @@ fn finished(key: &str, version: &str) -> ApiError {
     ApiError::conflict(format!("{key} {version} is already published and stays as it is: replays need the exact build. Publish a new version"))
 }
 
+// ---------------------------------------------------------------- files elsewhere
+
+/// Whether `url` may hold the file `name` of a release: under a prefix of
+/// `release_files_at`, ending in `/<name>`; under GitHub only a release's
+/// download address (`https://github.com/<owner>/<repo>/releases/download/<tag>/<name>`).
+fn elsewhere_ok(prefixes: &[String], url: &str, name: &str) -> Result<(), ApiError> {
+    let bad = |why: &str| ApiError::bad(format!("{url}: {why}"));
+    if url.len() > 512 || url.contains("..") || url.bytes().any(|b| b.is_ascii_whitespace() || b.is_ascii_control() || matches!(b, b'?' | b'#' | b'\\')) {
+        return Err(bad("not a plain address"));
+    }
+    if !url.ends_with(&format!("/{name}")) {
+        return Err(bad(&format!("the address must end in /{name}")));
+    }
+    let Some(prefix) = prefixes.iter().find(|p| url.starts_with(p.as_str())) else {
+        return Err(bad(&format!("files may only lie under {}", prefixes.join(", "))));
+    };
+    if prefix.starts_with("https://github.com/") {
+        let parts: Vec<&str> = url["https://github.com/".len()..].split('/').collect();
+        let plain = |p: &&str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+'));
+        if parts.len() != 6 || parts[2] != "releases" || parts[3] != "download" || !parts.iter().all(plain) {
+            return Err(bad("not the address of a GitHub release's file (https://github.com/<owner>/<repo>/releases/download/<tag>/<file>)"));
+        }
+    }
+    Ok(())
+}
+
+fn elsewhere_agent(timeout: Duration) -> ureq::Agent {
+    crate::http::http_config()
+        .http_status_as_error(false)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_global(Some(timeout))
+        .user_agent(format!("warpzone-server/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .into()
+}
+
+/// What an address answers about a file.
+#[derive(Debug, PartialEq)]
+enum Remote {
+    Size(u64),
+    /// 404 or 410: it is not there (any more).
+    Gone,
+    /// Anything else; nothing to conclude from it.
+    Unknown(String),
+}
+
+/// The size of the file at `url`, following redirects: a `HEAD`, or the first
+/// byte when that does not say.
+fn remote_size(url: &str) -> Remote {
+    let agent = elsewhere_agent(Duration::from_secs(60));
+    match agent.head(url).call() {
+        Ok(r) if r.status().as_u16() == 404 || r.status().as_u16() == 410 => return Remote::Gone,
+        Ok(r) if r.status().is_success() => {
+            if let Some(n) = r.headers().get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()) {
+                return Remote::Size(n);
+            }
+        }
+        _ => {}
+    }
+    match agent.get(url).header("Range", "bytes=0-0").call() {
+        Ok(r) if r.status().as_u16() == 404 || r.status().as_u16() == 410 => Remote::Gone,
+        Ok(r) if r.status().as_u16() == 206 => r
+            .headers()
+            .get(header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.rsplit('/').next())
+            .and_then(|n| n.parse().ok())
+            .map_or_else(|| Remote::Unknown("no size in the answer".into()), Remote::Size),
+        Ok(r) if r.status().is_success() => r
+            .headers()
+            .get(header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse().ok())
+            .map_or_else(|| Remote::Unknown("no size in the answer".into()), Remote::Size),
+        Ok(r) => Remote::Unknown(format!("HTTP {}", r.status().as_u16())),
+        Err(e) => Remote::Unknown(e.to_string()),
+    }
+}
+
+/// SHA-256 and size of the file at `url`, streamed.
+fn remote_hash(url: &str) -> Result<(String, u64), String> {
+    use std::io::Read;
+    let mut r = elsewhere_agent(Duration::from_secs(30 * 60)).get(url).call().map_err(|e| e.to_string())?;
+    if !r.status().is_success() {
+        return Err(format!("HTTP {}", r.status().as_u16()));
+    }
+    let mut body = r.body_mut().with_config().limit(u64::MAX).reader();
+    let (mut h, mut size, mut buf) = (Sha256::new(), 0u64, vec![0u8; 64 * 1024]);
+    loop {
+        let n = body.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Ok((hex::encode(h.finalize()), size));
+        }
+        h.update(&buf[..n]);
+        size += n as u64;
+    }
+}
+
+fn valid_sha256(h: &str) -> bool {
+    h.len() == 64 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// `POST /publish/{game}/{version}/external` (0.3.94, `wz publish
+/// --files-at`): a file of the release that lies elsewhere. Like an upload
+/// otherwise: it replaces one of the same name until the release is
+/// finalised, and `add` adds it to a published one.
+pub async fn put_external(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path((game, version)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(req): Json<ExternalAsset>,
+) -> ApiResult<PublishedAsset> {
+    authorise(&state, &headers, peer, &game).await?;
+    let key = key_of(&game)?;
+    if !valid_version(&version) {
+        return Err(ApiError::bad(format!("{version:?} is not a version: it must be semver, like 1.2.3 or 1.2.3-preview.4")));
+    }
+    if !valid_asset(&req.name) {
+        return Err(ApiError::bad(format!("{:?} is not an asset name", req.name)));
+    }
+    let sha256 = req.sha256.to_ascii_lowercase();
+    if !valid_sha256(&sha256) {
+        return Err(ApiError::bad("sha256 is 64 hex characters"));
+    }
+    let install = hosted_install(&state, &key)?;
+    let dir = release_dir(&state.cfg.data_dir, &key, &version);
+    match read_stored(&dir) {
+        Some(s) if req.add => may_add(&key, &version, &install, &s, &req.name)?,
+        Some(s) if s.finalised => return Err(finished(&key, &version)),
+        _ if req.add => return Err(ApiError::not_found(format!("{key} {version} is not published: publish it first, --add only adds to a published version"))),
+        _ => {}
+    }
+    elsewhere_ok(&state.cfg.release_files_at, &req.url, &req.name)?;
+    let url = req.url.clone();
+    match tokio::task::spawn_blocking(move || remote_size(&url)).await.map_err(ApiError::internal)? {
+        Remote::Size(n) if n == req.size => {}
+        Remote::Size(n) => return Err(ApiError::bad(format!("{} has {n} bytes there, not {}", req.url, req.size))),
+        Remote::Gone => return Err(ApiError::bad(format!("{} is not there (404)", req.url))),
+        Remote::Unknown(e) => return Err(ApiError::bad(format!("{}: {e}", req.url))),
+    }
+    let (k, add, name) = (key.clone(), req.add, req.name.clone());
+    let entry = StoredAsset { size: req.size, sha256: sha256.clone(), url: Some(req.url.clone()) };
+    tokio::task::spawn_blocking(move || -> Result<(), ApiError> {
+        let _guard = stored_lock().lock().unwrap_or_else(|e| e.into_inner());
+        std::fs::create_dir_all(&dir)?;
+        let mut s = read_stored(&dir).unwrap_or_default();
+        if add {
+            may_add(&k, &version, &install, &s, &name)?;
+        } else if s.finalised {
+            return Err(finished(&k, &version));
+        }
+        // An earlier upload of the same name, replaced.
+        let _ = std::fs::remove_file(dir.join(&name));
+        s.assets.insert(name.clone(), entry);
+        write_stored(&dir, &s)?;
+        log::info!("{k} {version}: {name} lies elsewhere");
+        Ok(())
+    })
+    .await
+    .map_err(ApiError::internal)??;
+    if req.add {
+        refresh(&state, &key);
+    }
+    Ok(Json(PublishedAsset { name: req.name, size: req.size, sha256 }))
+}
+
+/// `POST /publish/{game}/{version}/files-at` (0.3.94, `wz release files-at`):
+/// the files of a published release lie at `base` from now on. Each is
+/// fetched from there and must have the published hash; then the server's
+/// own copy goes. The work goes on when the caller hangs up (a big file
+/// takes a while): calling again answers with what is done.
+pub async fn files_at(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path((game, version)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(req): Json<FilesAtRequest>,
+) -> ApiResult<FilesAtResult> {
+    authorise(&state, &headers, peer, &game).await?;
+    let key = key_of(&game)?;
+    if !valid_version(&version) {
+        return Err(ApiError::bad("not a version"));
+    }
+    hosted_install(&state, &key)?;
+    let base = req.base.trim_end_matches('/').to_string();
+    let dir = release_dir(&state.cfg.data_dir, &key, &version);
+    let s = read_stored(&dir).filter(|s| s.finalised).ok_or_else(|| ApiError::not_found(format!("{key} {version} is not published")))?;
+    let names: Vec<String> = if req.names.is_empty() { s.assets.keys().cloned().collect() } else { req.names.clone() };
+    if names.is_empty() {
+        return Err(ApiError::conflict(format!("{key} {version} has no files any more; only its notes are kept")));
+    }
+    let mut todo = Vec::new();
+    let mut out = FilesAtResult::default();
+    for name in &names {
+        let a = s.assets.get(name).ok_or_else(|| ApiError::not_found(format!("{key} {version} has no file {name}")))?;
+        let url = format!("{base}/{name}");
+        elsewhere_ok(&state.cfg.release_files_at, &url, name)?;
+        match &a.url {
+            Some(u) if *u == url => out.moved.push(name.clone()),
+            _ => todo.push((name.clone(), url, a.clone())),
+        }
+    }
+    let job = {
+        let (state, key, version) = (state.clone(), key.clone(), version.clone());
+        tokio::task::spawn_blocking(move || -> Result<FilesAtResult, ApiError> {
+            let mut checked = Vec::new();
+            for (name, url, a) in todo {
+                let (sha256, size) = remote_hash(&url).map_err(|e| ApiError::bad(format!("{url}: {e}")))?;
+                if size != a.size || sha256 != a.sha256 {
+                    return Err(ApiError::conflict(format!("{url} is not the published {name}: {size} bytes, sha256 {sha256}")));
+                }
+                checked.push((name, url));
+            }
+            let dir = release_dir(&state.cfg.data_dir, &key, &version);
+            let mut done = FilesAtResult::default();
+            {
+                let _guard = stored_lock().lock().unwrap_or_else(|e| e.into_inner());
+                let mut s = read_stored(&dir).ok_or_else(|| ApiError::not_found("gone"))?;
+                for (name, url) in &checked {
+                    if let Some(a) = s.assets.get_mut(name) {
+                        a.url = Some(url.clone());
+                    }
+                }
+                // The record first: a download that finds the address never misses the file.
+                write_stored(&dir, &s)?;
+                for (name, _) in &checked {
+                    let path = dir.join(name);
+                    let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                    if std::fs::remove_file(&path).is_ok() {
+                        done.freed += size;
+                    }
+                    done.moved.push(name.clone());
+                }
+            }
+            refresh(&state, &key);
+            log::info!("{key} {version}: {} file(s) now lie elsewhere, {} bytes freed", done.moved.len(), done.freed);
+            Ok(done)
+        })
+    };
+    let done = job.await.map_err(ApiError::internal)??;
+    out.moved.extend(done.moved);
+    out.freed = done.freed;
+    Ok(Json(out))
+}
+
+/// Daily: a file elsewhere that is gone from there (404 or 410) is dropped,
+/// as [`prune`] drops a file here; a release left without files keeps only
+/// its notes.
+pub fn check_elsewhere(state: &Srv) {
+    let keys: Vec<String> = std::fs::read_dir(root(&state.cfg.data_dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .filter(|k| !k.starts_with('.'))
+        .collect();
+    for key in keys {
+        let mut changed = false;
+        for (_, v, s) in versions(&state.cfg.data_dir, &key) {
+            for (name, a) in &s.assets {
+                let Some(url) = &a.url else { continue };
+                if remote_size(url) != Remote::Gone {
+                    continue;
+                }
+                let dir = release_dir(&state.cfg.data_dir, &key, &v);
+                let _guard = stored_lock().lock().unwrap_or_else(|e| e.into_inner());
+                let Some(mut now) = read_stored(&dir) else { continue };
+                now.assets.remove(name);
+                now.pruned = now.assets.is_empty();
+                if let Err(e) = write_stored(&dir, &now) {
+                    log::error!("{}: {e}", dir.display());
+                    continue;
+                }
+                log::warn!("{key} {v}: {url} is gone; {name} is no longer offered");
+                changed = true;
+            }
+        }
+        if changed {
+            refresh(state, &key);
+        }
+    }
+}
+
 /// `POST /publish/{game}/{version}/finalise`: the release goes live. It needs an
 /// asset for at least one platform of the descriptor.
 pub async fn finalise(
@@ -594,7 +903,7 @@ pub async fn finalise(
         if s.finalised {
             return Err(finished(&key, &version));
         }
-        for (name, a) in &s.assets {
+        for (name, a) in s.assets.iter().filter(|(_, a)| a.url.is_none()) {
             if !std::fs::metadata(dir.join(name)).is_ok_and(|m| m.len() == a.size) {
                 return Err(ApiError::internal(format!("{}: not the size that was uploaded", dir.join(name).display())));
             }
@@ -905,6 +1214,10 @@ pub async fn download(
     let dir = release_dir(&state.cfg.data_dir, &key, &version);
     let stored = read_stored(&dir).filter(|s| s.finalised).ok_or_else(missing)?;
     let entry = stored.assets.get(&asset).ok_or_else(missing)?;
+    // Launchers from 0.3.94 go there themselves (`AssetInfo::url`); older ones follow.
+    if let Some(url) = &entry.url {
+        return Ok((StatusCode::FOUND, [(header::LOCATION, url.clone()), (header::CACHE_CONTROL, "public, max-age=3600".to_string())]).into_response());
+    }
     let mut file = tokio::fs::File::open(dir.join(&asset)).await.map_err(|_| missing())?;
     let size = file.metadata().await?.len();
     let etag = format!("\"{}\"", entry.sha256);
@@ -965,6 +1278,26 @@ mod tests {
     }
 
     #[test]
+    fn files_elsewhere_only_in_github_releases() {
+        let gh = vec!["https://github.com/".to_string()];
+        let ok = |u: &str| elsewhere_ok(&gh, u, "game-1.0.apk").is_ok();
+        assert!(ok("https://github.com/o/r/releases/download/v1.0/game-1.0.apk"));
+        assert!(ok("https://github.com/some-org/some_repo/releases/download/v0.5.2534+wz/game-1.0.apk"));
+        for u in [
+            "https://github.com/o/r/releases/download/v1.0/other.apk",
+            "https://github.com/o/r/raw/main/game-1.0.apk",
+            "https://github.com/o/r/releases/download/v1/x/game-1.0.apk",
+            "https://github.com/o/r/releases/download/../game-1.0.apk",
+            "https://github.com/o/r/releases/download/v1.0/game-1.0.apk?x=1",
+            "http://github.com/o/r/releases/download/v1.0/game-1.0.apk",
+            "https://github.com.evil.org/o/r/releases/download/v1.0/game-1.0.apk",
+            "https://example.org/o/r/releases/download/v1.0/game-1.0.apk",
+        ] {
+            assert!(!ok(u), "{u}");
+        }
+    }
+
+    #[test]
     fn tokens_compare_whole() {
         assert!(same_token(b"a-long-enough-token", b"a-long-enough-token"));
         assert!(!same_token(b"a-long-enough-token", b"a-long-enough-toke"));
@@ -1008,7 +1341,7 @@ mod tests {
     fn publish(data: &FsPath, version: &str, prerelease: bool, finalised: bool) {
         let dir = release_dir(data, "g", version);
         std::fs::create_dir_all(&dir).unwrap();
-        let assets = [(format!("g-{version}-linux.tar.gz"), StoredAsset { size: 3, sha256: "ab".repeat(32) })].into();
+        let assets = [(format!("g-{version}-linux.tar.gz"), StoredAsset { size: 3, sha256: "ab".repeat(32), url: None })].into();
         write_stored(&dir, &Stored { prerelease, finalised, assets, published: "2026-11-01T00:00:00Z".into(), ..Default::default() }).unwrap();
     }
 

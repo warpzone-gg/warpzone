@@ -824,13 +824,23 @@ impl Api {
     /// Upload a `.wzreplay` file. `duration_ticks`: a header is written before
     /// the game ends, so the length comes with the upload.
     pub fn upload_replay(&self, game: &str, file: &Path, duration_ticks: u64) -> Result<ReplayInfo> {
+        self.upload_replay_won(game, file, duration_ticks, &[])
+    }
+
+    /// [`Self::upload_replay`] naming the winning seats (0.3.94), which lists
+    /// of replays show. A rated ladder match's replay takes its result instead.
+    pub fn upload_replay_won(&self, game: &str, file: &Path, duration_ticks: u64, winner: &[u32]) -> Result<ReplayInfo> {
         let size = std::fs::metadata(file)?.len();
         let max = self.info()?.limits.max_match_replay_kb * 1024;
         if max > 0 && size > max {
             return Err(Error::Other(format!("this replay has {} KiB; the server takes {} KiB", size / 1024, max / 1024)));
         }
         let data = std::fs::read(file)?;
-        let path = format!("/games/{}/replays?duration_ticks={duration_ticks}", qs(game));
+        let mut path = format!("/games/{}/replays?duration_ticks={duration_ticks}", qs(game));
+        if !winner.is_empty() {
+            path.push_str("&winner=");
+            path.push_str(&winner.iter().map(u32::to_string).collect::<Vec<_>>().join(","));
+        }
         let (s, b) = self.send_timed("POST", &path, Some((&data, "application/octet-stream")), &[], true, 1024 * 1024, Some(TRANSFER_TIMEOUT))?;
         Self::decode(s, &b)
     }

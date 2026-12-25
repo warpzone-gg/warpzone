@@ -156,6 +156,30 @@ wz release pin my-game 0.2.0         # keep its files whatever comes after it
 wz release unpin my-game 0.2.0       # let them go again
 ```
 
+**Files that lie in a GitHub release** (0.3.94): a game whose builds are in a
+public GitHub release publishes them as a hosted release whose files stay
+there. The server takes name, size and hash of each, checks the size at that
+address and stores nothing; players download from GitHub and the hash is
+checked as always. Rules numbers, notes in several languages, the descriptor,
+`--add` and pinning work as for any hosted release, and since such files take
+no space on the server, every such release stays installable.
+
+```sh
+wz publish my-game 0.3.0 --files-at https://github.com/me/my-game/releases/download/v0.3.0 \
+    --notes notes.md my-game-0.3.0-linux-x86_64.tar.gz my-game-0.3.0.apk
+wz publish my-game 0.3.0 --add --files-at https://github.com/me/my-game/releases/download/v0.3.0 my-game-0.3.0-macos.zip
+# A published release's files are in that GitHub release now: the server
+# fetches each, checks it against the published hash and deletes its copy.
+wz release files-at my-game 0.2.0 https://github.com/me/my-game/releases/download/v0.2.0
+```
+
+The files must be there before `wz publish` (upload them to the GitHub
+release first) and keep their names. Only `https://github.com/<owner>/<repo>/releases/download/<tag>/`
+is taken on the server's default `release_files_at`. A file that disappears
+from there is no longer offered (checked daily). `wz release files-at` on a
+big file takes the server a while; if `wz` gives up waiting, the server goes
+on, and running it again says what is done.
+
 ## Ladder
 
 ```sh

@@ -127,6 +127,17 @@ web-join-how = How joining works
 web-join-private = This room is private or no longer open. If you have an invite link, open it in the launcher.
 web-join-line = { $game } · { $players }/{ $max } players · version { $version }
 web-join-description = Join a Warpzone room
+web-watch-title = Watch a game
+web-watch-open = Watch in the Warpzone launcher
+web-watch-description = Watch a game on Warpzone
+web-replay-title = Replay
+web-replay-looking = Looking up the replay…
+web-replay-download = Download the file
+web-replay-private = This replay is not public, or the link is not complete.
+web-replay-line = { $game } · version { $version } · { $minutes } min
+web-replay-won = { $who } won
+web-replay-own = The launcher downloads it and starts the game's own build to play it back. Without the launcher, download the file and open it in the game.
+web-replay-description = Open a Warpzone replay
 web-not-found = Not found
 web-not-found-text = That page does not exist. <a href="/">Back to the start page</a>.
 web-tip-yes = yes

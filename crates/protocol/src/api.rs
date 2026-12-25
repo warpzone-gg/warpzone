@@ -1036,6 +1036,17 @@ pub struct AchievementStats {
     pub earned: std::collections::BTreeMap<String, u32>,
 }
 
+/// One entry of `GET /games/{game}/achievements/leaders?limit=` (0.3.94):
+/// the players with the most achievement points in a game. The same points
+/// share a rank; a game without points ranks by the number earned.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct AchievementLeader {
+    pub rank: u32,
+    pub username: String,
+    pub points: u32,
+    pub earned: u32,
+}
+
 // ---------------------------------------------------------------- replays
 
 /// Shown for a seat whose account was deleted.
@@ -1079,6 +1090,27 @@ pub struct ReplayInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub match_id: Option<String>,
     pub players: Vec<ReplayPlayer>,
+    /// The winning seats (0.3.94): of a rated ladder match from its result,
+    /// otherwise as the uploader said (`?winner=` on the upload).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub winner: Vec<u32>,
+    /// From the replay's header (0.3.94).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// The ladder queue and season of a ranked replay (0.3.94).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<String>,
+    /// Seconds of play (0.3.94): `duration_ticks` over the header's tick rate.
+    /// Unknown for replays uploaded before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_s: Option<u64>,
+    /// The room's metadata when the game began, from the header (0.3.94).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub metadata: BTreeMap<String, String>,
 }
 
 /// `POST /api/v1/replays/{id}/share`
@@ -1170,6 +1202,10 @@ pub struct Standing {
     pub sigma: f64,
     pub games: u32,
     pub wins: u32,
+    /// Display rating gained (or lost) in the last 7 days of this season
+    /// (0.3.94); 0 without a rated match in them.
+    #[serde(default)]
+    pub change_7d: i32,
 }
 
 /// `GET /api/v1/games/{game}/ladder/{queue}?season=`
@@ -1513,9 +1549,12 @@ pub struct ReleaseEntry {
     pub pinned: bool,
     /// Its files can still be downloaded; otherwise only its notes are left.
     pub kept: bool,
-    /// Bytes of its files while they are kept.
+    /// Bytes of its files while they are kept (on this server).
     #[serde(default)]
     pub bytes: u64,
+    /// How many of its files lie elsewhere (0.3.94, `--files-at`).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub elsewhere: u32,
 }
 
 /// `POST /api/v1/publish/{game}/{version}/pin`.
@@ -1603,6 +1642,40 @@ pub struct PublishedAsset {
     pub name: String,
     pub size: u64,
     pub sha256: String,
+}
+
+/// `POST /api/v1/publish/{game}/{version}/external` (0.3.94, `wz publish
+/// --files-at`): a file of the release that lies elsewhere (a GitHub
+/// release), stated by name, size and hash; the server checks that `url`
+/// answers with that size and stores no file. `add` as for `?add=1`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ExternalAsset {
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+    pub sha256: String,
+    #[serde(default)]
+    pub add: bool,
+}
+
+/// `POST /api/v1/publish/{game}/{version}/files-at` (0.3.94, `wz release
+/// files-at`): the files of a published release lie at `base` from now on
+/// (`<base>/<name>`). The server fetches each, and once its hash is the one
+/// published deletes its own copy. `names` empty: every file it still holds.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct FilesAtRequest {
+    pub base: String,
+    #[serde(default)]
+    pub names: Vec<String>,
+}
+
+/// Answer to [`FilesAtRequest`].
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct FilesAtResult {
+    /// The files that now lie at `base`.
+    pub moved: Vec<String>,
+    /// Bytes this server no longer holds.
+    pub freed: u64,
 }
 
 /// Why `notes` are not a player-facing changelog, or None when they are. Players

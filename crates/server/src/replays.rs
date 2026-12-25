@@ -11,6 +11,11 @@
 //!   finished match the uploader played in; otherwise anybody could publish
 //!   anything. Everything else is seen by its players and whoever has a link.
 //!
+//! * **Map, mode and metadata are the game's** (0.3.94): short one-line names
+//!   and the room's metadata, which the room list already shows to everybody.
+//!   The winner is the uploader's word, except of a rated ladder match, whose
+//!   result names it.
+//!
 //! Replay ids are 32 hex characters, so `/replays/{id}` can tell them from the
 //! leaderboard files at `/replays/{sha256}` (64 hex characters, `crate::boards`).
 
@@ -49,10 +54,17 @@ fn is_leaderboard_hash(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-const COLUMNS: &str = "r.id, r.game, r.version, a.username, r.ranked, r.visibility, r.share_token, r.sha256, r.size, r.created, r.duration_ticks, r.parent, r.parent_tick, r.match_id, r.owner";
+const COLUMNS: &str = "r.id, r.game, r.version, a.username, r.ranked, r.visibility, r.share_token, r.sha256, r.size, r.created, r.duration_ticks, r.parent, r.parent_tick, r.match_id, r.owner,
+    r.tick_rate, r.map, r.mode, r.metadata, r.winner, CASE WHEN r.ranked = 1 THEN m.queue END, CASE WHEN r.ranked = 1 THEN m.season END, r.ranked = 1 AND m.state = 'rated'";
 
-/// A replay's row, with the owner's account id next to it.
-fn row(r: &rusqlite::Row) -> rusqlite::Result<(ReplayInfo, i64)> {
+/// What [`COLUMNS`] reads from.
+const FROM: &str = "replays r JOIN accounts a ON a.id = r.owner LEFT JOIN matches m ON m.id = r.match_id";
+
+/// A replay's row: the info without its players, the owner's account id, and
+/// whether it records a rated ladder match (its winner comes from the result).
+fn row(r: &rusqlite::Row) -> rusqlite::Result<(ReplayInfo, i64, bool)> {
+    let ticks = r.get::<_, i64>(10)? as u64;
+    let tick_rate: i64 = r.get(15)?;
     Ok((
         ReplayInfo {
             id: r.get(0)?,
@@ -70,9 +82,32 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<(ReplayInfo, i64)> {
             parent_tick: r.get::<_, Option<i64>>(12)?.map(|t| t as u64),
             match_id: r.get(13)?,
             players: Vec::new(),
+            winner: r.get::<_, Option<String>>(19)?.and_then(|w| serde_json::from_str(&w).ok()).unwrap_or_default(),
+            map: r.get(16)?,
+            mode: r.get(17)?,
+            queue: r.get(20)?,
+            season: r.get(21)?,
+            duration_s: (tick_rate > 0).then(|| ticks / tick_rate as u64),
+            metadata: r.get::<_, Option<String>>(18)?.and_then(|m| serde_json::from_str(&m).ok()).unwrap_or_default(),
         },
         r.get(14)?,
+        r.get(22)?,
     ))
+}
+
+/// The players, and of a rated match the winner from its result: the seats of
+/// the accounts placed first.
+fn complete(db: &Connection, info: &mut ReplayInfo, rated: bool) -> rusqlite::Result<()> {
+    info.players = players(db, &info.id)?;
+    if rated && let Some(m) = &info.match_id {
+        let report: Option<String> = db.query_row("SELECT report FROM match_reports WHERE match = ?1 LIMIT 1", [m], |r| r.get(0)).optional()?;
+        if let Some(first) = report.and_then(|r| serde_json::from_str::<MatchReport>(&r).ok()).and_then(|r| r.placements.into_iter().next()) {
+            let mut seats: Vec<u32> = info.players.iter().filter(|p| p.account.is_some_and(|a| first.contains(&a))).map(|p| p.seat).collect();
+            seats.dedup();
+            info.winner = seats;
+        }
+    }
+    Ok(())
 }
 
 fn players(db: &Connection, id: &str) -> rusqlite::Result<Vec<ReplayPlayer>> {
@@ -84,12 +119,10 @@ fn players(db: &Connection, id: &str) -> rusqlite::Result<Vec<ReplayPlayer>> {
 }
 
 fn load(db: &Connection, id: &str) -> rusqlite::Result<Option<(ReplayInfo, i64)>> {
-    let Some((mut info, owner)) =
-        db.query_row(&format!("SELECT {COLUMNS} FROM replays r JOIN accounts a ON a.id = r.owner WHERE r.id = ?1"), [id], row).optional()?
-    else {
+    let Some((mut info, owner, rated)) = db.query_row(&format!("SELECT {COLUMNS} FROM {FROM} WHERE r.id = ?1"), [id], row).optional()? else {
         return Ok(None);
     };
-    info.players = players(db, id)?;
+    complete(db, &mut info, rated)?;
     Ok(Some((info, owner)))
 }
 
@@ -222,7 +255,35 @@ fn seats(db: &Connection, header: &ReplayHeader, owner: i64, ranked: Option<&[i6
     Ok(out)
 }
 
-fn insert(state: &AppState, acc: &Account, header: &ReplayHeader, sha256: &str, size: u64, duration: u64, stripped: &FsPath) -> Result<ReplayInfo, ApiError> {
+/// The winning seats an upload names (`?winner=0,2`): seats of the header.
+fn winner_seats(header: &ReplayHeader, winner: Option<&str>) -> Result<Vec<u32>, ApiError> {
+    let Some(w) = winner.filter(|w| !w.is_empty()) else { return Ok(Vec::new()) };
+    let mut seats = Vec::new();
+    for s in w.split(',') {
+        let seat: u32 = s.trim().parse().map_err(|_| ApiError::bad("winner is a list of seats, like 0,2"))?;
+        let known = header.seats.iter().any(|x| x.seat == seat) || header.participants.iter().any(|p| p.seat == seat);
+        if !known {
+            return Err(ApiError::bad(format!("winner: the header has no seat {seat}")));
+        }
+        if !seats.contains(&seat) {
+            seats.push(seat);
+        }
+    }
+    seats.sort_unstable();
+    Ok(seats)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert(
+    state: &AppState,
+    acc: &Account,
+    header: &ReplayHeader,
+    sha256: &str,
+    size: u64,
+    duration: u64,
+    winner: &[u32],
+    stripped: &FsPath,
+) -> Result<ReplayInfo, ApiError> {
     let mut db = state.db();
     // A retry of the same upload.
     let again: Option<String> = db.query_row("SELECT id FROM replays WHERE owner = ?1 AND sha256 = ?2", params![acc.id, sha256], |r| r.get(0)).optional()?;
@@ -239,8 +300,9 @@ fn insert(state: &AppState, acc: &Account, header: &ReplayHeader, sha256: &str, 
     let stored = (|| -> Result<(), ApiError> {
         let tx = db.transaction()?;
         tx.execute(
-            "INSERT INTO replays (id, game, version, owner, ranked, visibility, sha256, size, created, duration_ticks, parent, parent_tick, match_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            "INSERT INTO replays (id, game, version, owner, ranked, visibility, sha256, size, created, duration_ticks, parent, parent_tick, match_id,
+                                  tick_rate, map, mode, metadata, winner)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             params![
                 id,
                 header.game,
@@ -255,6 +317,11 @@ fn insert(state: &AppState, acc: &Account, header: &ReplayHeader, sha256: &str, 
                 header.parent.as_ref().map(|p| p.replay.as_str()),
                 parent_tick,
                 header.match_id,
+                header.tick_rate,
+                header.map,
+                header.mode,
+                (!header.metadata.is_empty()).then(|| serde_json::to_string(&header.metadata).unwrap_or_default()),
+                (!winner.is_empty()).then(|| serde_json::to_string(winner).unwrap_or_default()),
             ],
         )?;
         for (seat, account, name) in &seats {
@@ -276,6 +343,9 @@ pub struct UploadQuery {
     /// The header is written before the game ends, so the client says this here.
     #[serde(default)]
     duration_ticks: u64,
+    /// The winning seats, comma-separated (0.3.94). A rated ladder match's
+    /// replay shows the winner of its result instead.
+    winner: Option<String>,
 }
 
 /// `POST /games/{game}/replays?duration_ticks=`: body = the file.
@@ -323,7 +393,8 @@ pub async fn upload(
         if header.game != game {
             return Err(ApiError::bad("this replay is of another game"));
         }
-        insert(&state, &acc, &header, &sha256, size, q.duration_ticks, &stripped)
+        let winner = winner_seats(&header, q.winner.as_deref())?;
+        insert(&state, &acc, &header, &sha256, size, q.duration_ticks, &winner, &stripped)
     }
     .await;
     let _ = tokio::fs::remove_file(&tmp).await;
@@ -391,15 +462,15 @@ pub async fn list(
     let me = auth.as_ref().and_then(|a| a.account.as_ref()).map(|a| a.id);
     let db = state.db();
     let mut st = db.prepare(&format!(
-        "SELECT {COLUMNS} FROM replays r JOIN accounts a ON a.id = r.owner
+        "SELECT {COLUMNS} FROM {FROM}
          WHERE r.game = ?1 AND r.created < ?2
            AND (r.ranked = 1 OR r.owner = ?3 OR EXISTS (SELECT 1 FROM replay_players p WHERE p.replay = r.id AND p.account = ?3))
          ORDER BY r.created DESC, r.id LIMIT ?4"
     ))?;
     let rows = st.query_map(params![game, q.before.unwrap_or(i64::MAX), me, q.limit.unwrap_or(100).clamp(1, 200)], row)?.collect::<Result<Vec<_>, _>>()?;
     let mut out = Vec::with_capacity(rows.len());
-    for (mut info, owner) in rows {
-        info.players = players(&db, &info.id)?;
+    for (mut info, owner, rated) in rows {
+        complete(&db, &mut info, rated)?;
         if !played(&info, owner, me) {
             info.share_token = None;
         }

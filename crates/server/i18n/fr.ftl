@@ -127,6 +127,17 @@ web-join-how = Comment rejoindre un salon
 web-join-private = Ce salon est privé ou n'est plus ouvert. Si vous avez un lien d'invitation, ouvrez-le dans le lanceur.
 web-join-line = { $game } · { $players }/{ $max } joueurs · version { $version }
 web-join-description = Rejoindre un salon Warpzone
+web-watch-title = Regarder une partie
+web-watch-open = Regarder dans le lanceur Warpzone
+web-watch-description = Regarder une partie sur Warpzone
+web-replay-title = Rediffusion
+web-replay-looking = Recherche de la rediffusion…
+web-replay-download = Télécharger le fichier
+web-replay-private = Cette rediffusion n’est pas publique, ou le lien est incomplet.
+web-replay-line = { $game } · version { $version } · { $minutes } min
+web-replay-won = { $who } a gagné
+web-replay-own = Le lanceur la télécharge et démarre la version du jeu qui la rejoue. Sans le lanceur, téléchargez le fichier et ouvrez-le dans le jeu.
+web-replay-description = Ouvrir une rediffusion Warpzone
 web-not-found = Introuvable
 web-not-found-text = Cette page n'existe pas. <a href="/">Retour à la page d'accueil</a>.
 web-tip-yes = oui

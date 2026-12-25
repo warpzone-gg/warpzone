@@ -28,6 +28,10 @@ pub struct Release {
     pub descriptor: Option<PathBuf>,
     /// A JPEG for the website.
     pub art: Option<PathBuf>,
+    /// The files lie there, not on the server (0.3.94, `--files-at`): the
+    /// address of a GitHub release's files, `<base>/<file name>` each. The
+    /// server gets name, size and hash and checks the size there.
+    pub files_at: Option<String>,
 }
 
 struct Publisher<'a> {
@@ -143,7 +147,10 @@ pub fn publish(
         log(&format!("{} achievement icon(s) accepted", icons.len()));
     }
     for (path, name, sha256, size) in &files {
-        upload(&p, &format!("{}/publish/{g}/{v}/{}", p.base, segment(name)), path, name, sha256, *size, log)?;
+        match &release.files_at {
+            Some(at) => external(&p, &format!("{}/publish/{g}/{v}/external", p.base), at, name, sha256, *size, false, log)?,
+            None => upload(&p, &format!("{}/publish/{g}/{v}/{}", p.base, segment(name)), path, name, sha256, *size, log)?,
+        }
     }
 
     let url = format!("{}/publish/{g}/{v}/finalise", p.base);
@@ -172,7 +179,8 @@ pub fn publish(
 /// macOS build made later. Everything else about the release stays; the
 /// server refuses a file for a platform that has one. Returns the release as
 /// players now see it.
-pub fn add(server: &str, token: &str, game: &str, version: &str, assets: &[PathBuf], log: &mut dyn FnMut(&str)) -> Result<ReleaseInfo> {
+/// `files_at`: as [`Release::files_at`].
+pub fn add(server: &str, token: &str, game: &str, version: &str, assets: &[PathBuf], files_at: Option<&str>, log: &mut dyn FnMut(&str)) -> Result<ReleaseInfo> {
     if assets.is_empty() {
         return Err(Error::Other("--add needs at least one asset".into()));
     }
@@ -193,7 +201,10 @@ pub fn add(server: &str, token: &str, game: &str, version: &str, assets: &[PathB
     let p = Publisher { agent: config.into(), base, token };
     let (g, v) = (segment(game), segment(version));
     for (path, name, sha256, size) in &files {
-        upload(&p, &format!("{}/publish/{g}/{v}/{}?add=1", p.base, segment(name)), path, name, sha256, *size, log)?;
+        match files_at {
+            Some(at) => external(&p, &format!("{}/publish/{g}/{v}/external", p.base), at, name, sha256, *size, true, log)?,
+            None => upload(&p, &format!("{}/publish/{g}/{v}/{}?add=1", p.base, segment(name)), path, name, sha256, *size, log)?,
+        }
     }
     let public = if game.starts_with('@') { game.trim_start_matches('@').to_string() } else { g };
     let url = format!("{}/games/{public}/releases/{v}", p.base);
@@ -226,6 +237,51 @@ fn upload(p: &Publisher, url: &str, path: &Path, name: &str, sha256: &str, size:
         return Err(Error::Other(format!("{name} arrived damaged: the server has {} bytes, sha256 {}", got.size, got.sha256)));
     }
     Ok(())
+}
+
+/// One file that lies at `<at>/<name>`, stated by size and hash.
+#[allow(clippy::too_many_arguments)]
+fn external(p: &Publisher, url: &str, at: &str, name: &str, sha256: &str, size: u64, add: bool, log: &mut dyn FnMut(&str)) -> Result<()> {
+    let body = warpzone_protocol::api::ExternalAsset { name: name.to_string(), url: format!("{}/{name}", at.trim_end_matches('/')), size, sha256: sha256.to_string(), add };
+    log(&format!("stating {name} ({size} bytes) at {}", body.url));
+    let resp = p
+        .agent
+        .post(url)
+        .header("Authorization", format!("Bearer {}", p.token))
+        .header("Content-Type", "application/json")
+        .send(serde_json::to_vec(&body).expect("serialisable").as_slice())
+        .map_err(net)?;
+    let got: PublishedAsset = serde_json::from_slice(&p.answer(name, resp)?).map_err(|e| Error::Other(format!("{name}: {e}")))?;
+    if got.size != size || !got.sha256.eq_ignore_ascii_case(sha256) {
+        return Err(Error::Other(format!("the server states {name} as {} bytes, sha256 {}", got.size, got.sha256)));
+    }
+    Ok(())
+}
+
+/// The files of a published release lie at `base` from now on (0.3.94, `wz
+/// release files-at`): the server fetches each from there, checks it against
+/// the published hash and deletes its own copy. `names` empty: all of them.
+/// A big file takes the server a while; the work goes on if this gives up
+/// waiting, and calling again answers with what is done.
+pub fn files_at(server: &str, token: &str, game: &str, version: &str, base: &str, names: &[String]) -> Result<warpzone_protocol::api::FilesAtResult> {
+    let config = crate::http_config()
+        .http_status_as_error(false)
+        .timeout_connect(Some(std::time::Duration::from_secs(15)))
+        .timeout_global(Some(std::time::Duration::from_secs(45 * 60)))
+        .user_agent(format!("warpzone-core/{} (publish)", env!("CARGO_PKG_VERSION")))
+        .build();
+    let api = format!("{}{}", server.trim_end_matches('/'), warpzone_protocol::API_PREFIX);
+    let p = Publisher { agent: config.into(), base: api, token };
+    let url = format!("{}/publish/{}/{}/files-at", p.base, segment(game), segment(version));
+    let body = serde_json::to_vec(&warpzone_protocol::api::FilesAtRequest { base: base.to_string(), names: names.to_vec() }).expect("serialisable");
+    let resp = p
+        .agent
+        .post(&url)
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .send(body.as_slice())
+        .map_err(net)?;
+    serde_json::from_slice(&p.answer("files-at", resp)?).map_err(|e| Error::Other(format!("files-at: {e}")))
 }
 
 /// Largest icon a server takes (`MAX_ICON` there).

@@ -99,6 +99,7 @@ warpzone.example.org {
 | `public_games` | all | the public games: without the beta key a request sees only these, everywhere (see [Public games and a private beta](#public-games-and-a-private-beta)) |
 | `beta_key_file` | none | file with the beta key that shows every other game (header `X-Warpzone-Beta-Key`, cookie `wz_beta`), at least 16 characters, re-read every minute |
 | `beta_path` | none | e.g. `"/k/"`: the proxy also serves the beta under `<public_url><beta_path><key>/` and marks it `X-Warpzone-View: private`; answers to such requests keep the path in their links |
+| `release_files_at` | `["https://github.com/"]` | where a hosted release's files may lie instead of on this server (`wz publish --files-at`, 0.3.94): URL prefixes; under `https://github.com/` only a release's download addresses |
 | `game_publish_tokens` | `{}` | game id → `"sha256:<hex>"` of a token that publishes only that game (a game's own CI) |
 | `game_renames` | `{}` | old game id → new id: once the new descriptor is there, players' data moves over and launchers move their local saves (`GET /api/v1/renames`) |
 | `launcher_beta` | none | a second launcher channel (`wz publish @launcher-beta`), served instead of `launcher` to requests through `beta_path` |

@@ -144,6 +144,14 @@ pub fn parse_link(s: &str) -> Option<(Option<String>, String, Option<String>)> {
         let (path, token) = r.split_once('#').map(|(p, t)| (p, Some(t))).unwrap_or((r, None));
         let (server, id) = path.rsplit_once('/').map(|(a, i)| (Some(a), i)).unwrap_or((None, path));
         (server.filter(|a| !a.is_empty()).map(String::from), id.to_string(), token.map(String::from))
+    } else if let Some((site, rest)) = s.split_once("://").and_then(|(scheme, r)| {
+        let (site, rest) = r.split_once("/replay/")?;
+        (!site.contains('/')).then(|| (format!("{scheme}://{site}"), rest))
+    }) {
+        // The website's page (0.3.94): `https://<server>/replay/<id>#<token>`.
+        let (path, token) = rest.split_once('#').map(|(p, t)| (p, Some(t))).unwrap_or((rest, None));
+        let id = path.split(['?', '/']).next().unwrap_or("").to_string();
+        (Some(site), id, token.map(String::from))
     } else {
         let (scheme, r) = s.split_once("://")?;
         let (site, rest) = r.split_once("/api/v1/replays/")?;
@@ -776,7 +784,9 @@ impl App {
                             self.replays.confirm = Some(Confirm::Report(s.id.clone()));
                         }
                     }
-                    if d.file.starts_with(warpzone_core::paths::home().join("replays")) && ui.add(egui::Button::new(RichText::new(t("lc-replay-delete-local")).color(crate::features::MISSING))).clicked() {
+                    if d.file.starts_with(warpzone_core::paths::home().join("replays"))
+                        && ui.add(egui::Button::new(RichText::new(t("lc-replay-delete-local")).color(crate::features::MISSING))).clicked()
+                    {
                         self.replays.confirm = Some(Confirm::DeleteLocal(d.file.clone()));
                     }
                 });
@@ -1212,6 +1222,11 @@ mod tests {
         assert_eq!(parse_link(&api), Some((Some("https://a.org".into()), ID.into(), Some("abc".into()))));
         assert_eq!(parse_link("warpzone://replay/../../x#t"), None);
         assert_eq!(parse_link("warpzone://join/abc"), None);
+        assert_eq!(
+            parse_link(&format!("https://warpzone.example.org/replay/{ID}#tok-1")),
+            Some((Some("https://warpzone.example.org".into()), ID.into(), Some("tok-1".into())))
+        );
+        assert_eq!(parse_link(&format!("https://warpzone.example.org/replay/{ID}")), Some((Some("https://warpzone.example.org".into()), ID.into(), None)));
         assert_eq!(parse_link("nonsense"), None);
         // A token is only ever letters, digits, - and _.
         assert_eq!(parse_link(&format!("warpzone://replay/{ID}#a b")).unwrap().2, None);

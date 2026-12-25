@@ -190,12 +190,30 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     migrate_account_ids(&c)?;
     add_account_columns(&c)?;
     add_achievement_columns(&c)?;
+    add_columns(&c, "replays", REPLAY_COLUMNS)?;
     Ok(c)
 }
 
 /// Columns added to `achievements` (0.3.92): progress towards a `goal`
 /// (`unlocked` 0 while only that), and the place in the account's showcase.
 const ACHIEVEMENT_COLUMNS: &[(&str, &str)] = &[("progress", "INTEGER NOT NULL DEFAULT 0"), ("shown", "INTEGER NOT NULL DEFAULT 0")];
+
+/// Columns added to `replays` (0.3.94), from the header and the upload:
+/// `winner` is a JSON list of seats, `metadata` a JSON object; `tick_rate` 0
+/// for replays stored before.
+const REPLAY_COLUMNS: &[(&str, &str)] =
+    &[("tick_rate", "INTEGER NOT NULL DEFAULT 0"), ("map", "TEXT"), ("mode", "TEXT"), ("metadata", "TEXT"), ("winner", "TEXT")];
+
+fn add_columns(c: &Connection, table: &str, columns: &[(&str, &str)]) -> rusqlite::Result<()> {
+    let mut st = c.prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))?;
+    let have = st.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+    for (name, kind) in columns {
+        if !have.iter().any(|h| h == name) {
+            c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {name} {kind};"))?;
+        }
+    }
+    Ok(())
+}
 
 fn add_achievement_columns(c: &Connection) -> rusqlite::Result<()> {
     let mut st = c.prepare("SELECT name FROM pragma_table_info('achievements')")?;
