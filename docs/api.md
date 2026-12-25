@@ -19,7 +19,7 @@ are the contract; this page summarises them.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/info` | `ServerInfo`: name, version, `server_key` (verifies tickets), `public_url`, `udp` endpoints, `features` (`rooms`, `relay`, `ladder`, `leaderboards`, `mods`, `feedback`, `sync`, `local_players`, `local_players_update`, `friends`, `presence`, `party`, `spectators`, `achievements`, `replays`, `rules_lists`: rules numbers as lists, `rules` in heartbeats, the room's rules in a refused join; `texts_i18n`: descriptor texts with `_i18n` maps and `?lang=`), limits; `beta` (0.3.77) on a server with [public games and a private beta](self-hosting.md#public-games-and-a-private-beta): whether this request holds the beta key |
+| GET | `/info` | `ServerInfo`: name, version, `server_key` (verifies tickets), `public_url`, `udp` endpoints, `features` (`rooms`, `relay`, `ladder`, `leaderboards`, `mods`, `feedback`, `sync`, `local_players`, `local_players_update`, `friends`, `presence`, `party`, `spectators`, `achievements`, `achievement_progress` (0.3.92: `progress` in unlocks), `replays`, `rules_lists`: rules numbers as lists, `rules` in heartbeats, the room's rules in a refused join; `texts_i18n`: descriptor texts with `_i18n` maps and `?lang=`), limits; `beta` (0.3.77) on a server with [public games and a private beta](self-hosting.md#public-games-and-a-private-beta): whether this request holds the beta key |
 | GET | `/renames` | games that got a new id, old → new (`game_renames`), for launchers to move local saves and replays; only those this request may see |
 | GET | `/stats` | rooms, players in rooms, relay channels and bytes, STUN requests, uptime |
 | GET | `/endpoints.json` *(no `/api/v1` prefix)* | `{"api", "udp": [...]}` |
@@ -419,8 +419,10 @@ proof of anything, and nothing ranked depends on them.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/games/{game}/achievements` | 👤 | `{"id", "at"?: <unix seconds>}` → `{"game", "id", "unlocked"}`. Idempotent: the earliest time wins, whenever it arrives. `at` absent or 0 means now, later than now counts as now. `404` for an id the game's [`[[achievements]]`](descriptors.md#achievements) does not list. 1000 per account and hour |
-| GET | `/accounts/{username}/achievements?game=` | — | `{"username", "achievements": [{"game", "id", "unlocked"}]}`, public like a profile |
+| POST | `/games/{game}/achievements` | 👤 | `{"id", "at"?: <unix seconds>, "progress"?: <n>}` → `{"game", "id", "unlocked", "progress"?}`. Idempotent: the earliest time wins, whenever it arrives. `at` absent or 0 means now, later than now counts as now. `404` for an id the game's [`[[achievements]]`](descriptors.md#achievements) does not list. 1000 per account and hour. `progress` (0.3.92, feature `achievement_progress`; older servers would take it as an unlock) is for an achievement with a `goal` (`400` without one): the highest value is kept, and reaching the goal earns it at `at`; below it `unlocked` stays 0. An unlock without `progress` earns it outright |
+| GET | `/accounts/{username}/achievements?game=` | — | `{"username", "achievements": [{"game", "id", "unlocked", "progress"?}], "progress": [...], "points", "showcase": [{"game", "id"}]}`, public like a profile. `achievements` is what is earned (newest first); `progress` (0.3.92) the achievements with progress not earned yet; `points` the sum of the descriptors' `points` of what is earned; `showcase` the player's choice, in order |
+| PUT | `/accounts/me/achievements/showcase` | 👤 | `{"achievements": [{"game", "id"}]}` (0.3.92): replaces the showcase on the profile; at most 5, each earned, none twice (`400` otherwise); `[]` clears it |
+| GET | `/games/{game}/achievements/stats` | — | `{"game", "players", "earned": {id: count}}` (0.3.92): `players` counts the accounts with any achievement or progress in the game, `earned` how many earned each id (ids nobody has are left out). Rarity is `earned[id] / players` |
 
 ## Replays
 

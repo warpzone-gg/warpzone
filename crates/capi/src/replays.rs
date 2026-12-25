@@ -796,6 +796,9 @@ mod tests {
             assert_eq!(crate::social::wz_achievement_unlock_seats(game.as_ptr(), seats, std::ptr::null(), 1, 0, c("nobody").as_ptr()), -1);
             assert_eq!(crate::social::wz_achievement_unlock_game(game.as_ptr(), seats, 0, c("game-win").as_ptr()), 1);
             assert_eq!(crate::social::wz_achievement_unlock_game(game.as_ptr(), seats, 0, c("game-win").as_ptr()), 0, "once");
+            assert_eq!(crate::social::wz_achievement_progress(game.as_ptr(), std::ptr::null(), c("wins-10").as_ptr(), 4, 10), 0);
+            assert_eq!(crate::social::wz_achievement_progress_get(game.as_ptr(), std::ptr::null(), c("wins-10").as_ptr()), 4);
+            assert_eq!(crate::social::wz_achievement_progress_seat(game.as_ptr(), seats, 0, 0, c("wins-10").as_ptr(), 10, 10), 1, "the goal earns it");
             crate::kit::wz_seats_free(seats);
             // Nobody answers on this port: an error, not a hang or a crash.
             let dead = c("http://127.0.0.1:9");

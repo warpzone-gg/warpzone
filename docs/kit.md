@@ -833,6 +833,14 @@ Unlock from game logic, not from inside the simulation: it reads the clock and
 writes a file. A replay viewer or a spectator's copy runs the same simulation,
 and watching must earn nothing: call `achievements.set_muted(true)` for those.
 
+An achievement with a [`goal`](descriptors.md#achievements) (0.3.92) takes
+progress instead: `achievements.progress(&account, "wins-100", wins, 100)?`
+(or `progress_seat`) keeps the highest value in the journal, sends it to
+servers with `achievement_progress`, and unlocks at once when the value
+reaches the goal you pass (pass 0 to only record it; the server unlocks at
+the goal as well). `progress_of` reads what this machine knows. Report the
+same count to every level of a `series`.
+
 ## Replays
 
 A replay is a `.wzreplay` file: the game's inputs, keyframes of its state,

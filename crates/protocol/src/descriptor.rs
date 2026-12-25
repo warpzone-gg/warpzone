@@ -142,6 +142,14 @@ pub struct Achievement {
     /// Who earns it: one player, the players who took part, or everybody in the game.
     #[serde(default, skip_serializing_if = "AchievementScope::is_player")]
     pub scope: AchievementScope,
+    /// A count to reach ("win 100 matches"): the game reports progress, and
+    /// reaching the goal earns it (0.3.92).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<u32>,
+    /// Levels of one achievement: entries with the same `series` are its
+    /// levels, in the order of their `goal` (0.3.92).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
     /// Our own art: a path in the game's release, or an https URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
@@ -793,6 +801,12 @@ impl GameDescriptor {
                         return Err(format!("achievement {}: {field}.{lang} is 1 to {max} characters", a.id));
                     }
                 }
+            }
+            if a.goal == Some(0) {
+                return Err(format!("achievement {}: goal is at least 1", a.id));
+            }
+            if a.series.as_deref().is_some_and(|s| !crate::names::valid_slug(s)) {
+                return Err(format!("achievement {}: series is an id like the achievement's", a.id));
             }
             if let Some(i) = &a.icon {
                 let path = !i.is_empty() && i.len() <= 200 && !i.contains(':') && !i.contains("..") && !i.starts_with('/');

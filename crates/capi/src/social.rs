@@ -103,6 +103,60 @@ pub unsafe extern "C" fn wz_achievement_unlock_game(game: *const c_char, seats: 
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_achievement_progress(game: *const c_char, account: *const c_char, id: *const c_char, value: u32, goal: u32) -> c_int {
+    let (Some(game), Some(id)) = (unsafe { s(game) }, unsafe { s(id) }) else {
+        set_error("game and id are required");
+        return -1;
+    };
+    match achievements(game).progress(account_or_primary(account), id, value, goal) {
+        Ok(new) => new as c_int,
+        Err(e) => {
+            set_error(e.to_string());
+            -1
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_achievement_progress_seat(
+    game: *const c_char,
+    seats: *const crate::kit::WzSeats,
+    seat: u32,
+    machine: u16,
+    id: *const c_char,
+    value: u32,
+    goal: u32,
+) -> c_int {
+    let (Some(game), Some(id), Some(seats)) = (unsafe { s(game) }, unsafe { s(id) }, unsafe { seats.as_ref() }) else {
+        set_error("game, seats and id are required");
+        return -1;
+    };
+    match achievements(game).progress_seat(&seats.seats, seat, machine, id, value, goal) {
+        Ok(n) => n as c_int,
+        Err(e) => {
+            set_error(e.to_string());
+            -1
+        }
+    }
+}
+
+/// The progress this machine knows, 0 without any, -1 on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_achievement_progress_get(game: *const c_char, account: *const c_char, id: *const c_char) -> i64 {
+    let (Some(game), Some(id)) = (unsafe { s(game) }, unsafe { s(id) }) else {
+        set_error("game and id are required");
+        return -1;
+    };
+    match achievements(game).progress_of(account_or_primary(account), id) {
+        Ok(v) => v as i64,
+        Err(e) => {
+            set_error(e.to_string());
+            -1
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn wz_achievements_mute(game: *const c_char, muted: c_int) {
     if let Some(g) = unsafe { s(game) } {
         achievements(g).set_muted(muted != 0);
@@ -156,6 +210,11 @@ pub unsafe extern "C" fn wz_achievements_shutdown(game: *const c_char, timeout_m
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wz_achievements_of(username: *const c_char, game: *const c_char, server: *const c_char) -> *mut c_char {
     json_out(need(username, "username").and_then(|u| api_for(std::ptr::null(), server)?.achievements(u, unsafe { s(game) })))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_achievements_stats(game: *const c_char, server: *const c_char) -> *mut c_char {
+    json_out(need(game, "game").and_then(|g| api_for(std::ptr::null(), server)?.achievement_stats(g)))
 }
 
 // ---------------------------------------------------------------- friends

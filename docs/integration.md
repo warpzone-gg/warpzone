@@ -836,6 +836,13 @@ now rather than with the next run or the launcher. A game killed mid-send leaves
 lock behind that holds up the next send: a lock whose process is gone is taken over
 at once.
 
+For an achievement with a `goal` (0.3.92), report progress instead:
+`wz_achievement_progress("my-game", seat_account, "wins-100", wins, 100)` (or
+`wz_achievement_progress_seat`); the highest value counts, and reaching the
+goal earns it (1 when that is new here). `wz_achievement_progress_get` reads
+it back, and `wz_achievements_stats("my-game", NULL)` (BLOCKS) says how many
+players earned each one, for a rarity next to the name.
+
 Reports are not proof, so nothing ranked may depend on them.
 
 ## Replays

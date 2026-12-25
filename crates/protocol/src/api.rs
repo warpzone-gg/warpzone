@@ -968,21 +968,72 @@ pub struct AchievementUnlock {
     /// When it was earned (it may have been offline); 0 or absent means now.
     #[serde(default)]
     pub at: i64,
+    /// For an achievement with a `goal`: how far the player got (the highest
+    /// value counts). Reaching the goal earns it at `at`; below it, only the
+    /// progress is kept. Absent: earned outright. Send it only to a server
+    /// with the `achievement_progress` feature: older ones would unlock (0.3.92).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u32>,
 }
 
-/// One unlocked achievement.
+/// One achievement of an account: earned (`unlocked` > 0), or with progress
+/// towards its goal only (`unlocked` 0, from 0.3.92).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct AchievementEntry {
     pub game: String,
     pub id: String,
     pub unlocked: i64,
+    /// Progress towards the goal, kept also once earned (0.3.92).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub progress: u32,
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
+/// One achievement of one game.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct AchievementRef {
+    pub game: String,
+    pub id: String,
 }
 
 /// `GET /api/v1/accounts/{username}/achievements`
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct AccountAchievements {
     pub username: String,
+    /// What the account earned (newest first).
     pub achievements: Vec<AchievementEntry>,
+    /// Achievements with progress that are not earned yet (0.3.92).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub progress: Vec<AchievementEntry>,
+    /// The sum of the descriptors' `points` of what is listed as earned (0.3.92).
+    #[serde(default)]
+    pub points: u32,
+    /// Up to five earned achievements the player chose to show, in their order (0.3.92).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub showcase: Vec<AchievementRef>,
+}
+
+/// `PUT /api/v1/accounts/me/achievements/showcase`: replaces the showcase;
+/// at most [`MAX_SHOWCASE`] achievements the account has earned (0.3.92).
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct AchievementShowcase {
+    pub achievements: Vec<AchievementRef>,
+}
+
+pub const MAX_SHOWCASE: usize = 5;
+
+/// `GET /api/v1/games/{game}/achievements/stats`: how rare each one is
+/// (0.3.92). `players` counts the accounts with any achievement or progress
+/// in the game; `earned` how many of them earned each id (ids nobody has are
+/// left out). Rarity is `earned[id] / players`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct AchievementStats {
+    pub game: String,
+    pub players: u32,
+    pub earned: std::collections::BTreeMap<String, u32>,
 }
 
 // ---------------------------------------------------------------- replays

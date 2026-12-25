@@ -51,6 +51,7 @@ web-needs = Necesita: { $what }
 web-plays = Motor para los archivos de juego de { $what }
 web-deck = <b>Steam Deck:</b> en el modo Escritorio, descarga { $file } y ábrelo: instala el lanzador y lo añade a Steam con sus imágenes, listo para el modo Juego.
 web-launcher-github = Compilaciones del lanzador en GitHub
+web-launcher-source = Código fuente y todas las versiones en GitHub
 web-launcher-soon = La primera versión del lanzador está en camino; hasta entonces, los juegos funcionan por sí solos.
 web-hero-1 = Juega en compañía.
 web-hero-2 = En todos los juegos.

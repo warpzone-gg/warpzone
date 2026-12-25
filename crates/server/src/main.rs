@@ -122,6 +122,7 @@ async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
             "party",
             "spectators",
             "achievements",
+            "achievement_progress",
             "replays",
             "rules_lists",
             "texts_i18n",
@@ -205,7 +206,19 @@ fn for_client(headers: &HeaderMap, mut v: serde_json::Value) -> serde_json::Valu
     // data.fetch and steamgriddb; 0.1.12 features (whose own keys are open-ended
     // from then on); 0.2.1 provenance and achievements; 0.3.1 install.hosted;
     // 0.3.6 data.android_zip; 0.3.7 tile; 0.3.28 data.copy; 0.3.35
-    // achievements.scope; 0.3.83 plays; 0.3.87 the `<text>_i18n` maps.
+    // achievements.scope; 0.3.83 plays; 0.3.87 the `<text>_i18n` maps; 0.3.92
+    // achievements.goal and .series.
+    if !before(3, 92) {
+        return v;
+    }
+    if let Some(g) = v.as_object_mut() {
+        for a in g.get_mut("achievements").and_then(|a| a.as_array_mut()).into_iter().flatten() {
+            if let Some(a) = a.as_object_mut() {
+                a.remove("goal");
+                a.remove("series");
+            }
+        }
+    }
     if !before(3, 87) {
         return v;
     }
@@ -442,6 +455,7 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/me/mods", get(modstore::mine))
         .route("/accounts/{username}", get(accounts::profile))
         .route("/accounts/{username}/achievements", get(achievements::list))
+        .route("/accounts/me/achievements/showcase", put(achievements::showcase))
         .route("/friends", get(friends::list))
         .route("/friends/requests", post(friends::request))
         .route("/friends/requests/{id}", post(friends::decide))
@@ -478,6 +492,7 @@ pub fn router(state: AppState) -> Router {
         .route("/games/{game}/boards/{board}/scores", post(boards::submit))
         .route("/games/{game}/boards/{board}/keys", get(boards::get_keys))
         .route("/games/{game}/achievements", post(achievements::unlock))
+        .route("/games/{game}/achievements/stats", get(achievements::stats))
         .route("/games/{game}/achievements/{id}/icon", get(hosted::get_achievement_icon))
         // `{id}` is also a leaderboard file's sha256: replays::get tells them apart.
         .route("/replays/{id}", get(replays::get).delete(replays::delete))
@@ -732,6 +747,10 @@ mod tests {
             serde_json::json!({ "id": "g", "achievements": [{ "id": "a" }], "data": [{ "id": "d", "copy": ["x"] }] })
         );
         assert_eq!(for_client(&ua("warpzone-core/0.3.35"), scoped.clone()), scoped);
+        // achievements.goal and .series arrived with 0.3.92.
+        let levels = serde_json::json!({ "id": "g", "achievements": [{ "id": "a", "goal": 10, "series": "wins" }] });
+        assert_eq!(for_client(&ua("warpzone-core/0.3.91"), levels.clone()), serde_json::json!({ "id": "g", "achievements": [{ "id": "a" }] }));
+        assert_eq!(for_client(&ua("warpzone-core/0.3.92"), levels.clone()), levels);
         // plays arrived with 0.3.83.
         let plays = serde_json::json!({ "id": "g", "plays": "Some Game" });
         assert_eq!(for_client(&ua("warpzone-core/0.3.82"), plays.clone()), serde_json::json!({ "id": "g" }));

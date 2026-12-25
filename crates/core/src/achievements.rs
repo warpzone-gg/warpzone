@@ -18,6 +18,10 @@
 //! a step ahead of the catalog of a server.
 //!
 //! Only the account itself can unlock: the flush signs in with its key.
+//!
+//! Progress towards an achievement's `goal` (0.3.92) is kept beside the
+//! unlocks: the highest value counts, and it goes only to servers with the
+//! `achievement_progress` feature (an older one would take it for an unlock).
 
 use crate::accounts::Accounts;
 use crate::api::Api;
@@ -65,11 +69,31 @@ impl Entry {
     }
 }
 
+/// Progress towards a goal, as this machine knows it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+struct Progress {
+    value: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    sent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refused: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refused_at: Option<i64>,
+}
+
+impl Progress {
+    fn due(&self, now: i64) -> bool {
+        !self.sent && self.refused_at.is_none_or(|t| now - t >= RETRY_REFUSED)
+    }
+}
+
 /// `journal.json`.
 #[derive(Serialize, Deserialize, Debug, Default)]
 struct Journal {
     #[serde(default)]
     unlocked: BTreeMap<String, Entry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    progress: BTreeMap<String, Progress>,
 }
 
 /// The achievements of one local account for one game. Cheap to create; holds
@@ -150,6 +174,32 @@ impl Store {
         })
     }
 
+    /// How far the player got towards `id`'s goal: the highest value counts.
+    /// With the `goal` (the descriptor's, 0 when unknown) reaching it also
+    /// unlocks; returns whether that unlock is new on this machine. The server
+    /// unlocks at the goal on its own as well.
+    pub fn progress(&self, id: &str, value: u32, goal: u32) -> Result<bool> {
+        if !valid_slug(id) {
+            return Err(other(format!("{id:?} is not an achievement id")));
+        }
+        self.with(|j| match j.progress.get_mut(id) {
+            Some(p) if p.value >= value => {}
+            Some(p) => {
+                p.value = value;
+                p.sent = false;
+            }
+            None => {
+                j.progress.insert(id.to_string(), Progress { value, sent: false, refused: None, refused_at: None });
+            }
+        })?;
+        if goal > 0 && value >= goal { self.unlock(id) } else { Ok(false) }
+    }
+
+    /// The progress recorded here for `id`, 0 without any.
+    pub fn progress_of(&self, id: &str) -> Result<u32> {
+        self.read(|j| j.progress.get(id).map_or(0, |p| p.value))
+    }
+
     pub fn is_unlocked(&self, id: &str) -> Result<bool> {
         self.read(|j| j.unlocked.contains_key(id))
     }
@@ -161,7 +211,7 @@ impl Store {
 
     /// Unlocks the server has not heard of yet.
     pub fn queued(&self) -> Result<usize> {
-        self.read(|j| j.unlocked.values().filter(|e| !e.sent).count())
+        self.read(|j| j.unlocked.values().filter(|e| !e.sent).count() + j.progress.values().filter(|p| !p.sent).count())
     }
 
     /// Send what is waiting. Never fails for being offline (the report says so):
@@ -175,10 +225,21 @@ impl Store {
             return Ok(report);
         };
         let now = warpzone_protocol::now();
-        let due: Vec<(String, i64)> = self.read(|j| j.unlocked.iter().filter(|(_, e)| e.due(now)).map(|(id, e)| (id.clone(), e.at)).collect())?;
-        if !due.is_empty() {
+        let (due, progress): (Vec<(String, i64)>, Vec<(String, u32)>) = self.read(|j| {
+            (
+                j.unlocked.iter().filter(|(_, e)| e.due(now)).map(|(id, e)| (id.clone(), e.at)).collect(),
+                j.progress.iter().filter(|(_, p)| p.due(now)).map(|(id, p)| (id.clone(), p.value)).collect(),
+            )
+        })?;
+        if !due.is_empty() || !progress.is_empty() {
             match api.info() {
-                Ok(info) if info.features.iter().any(|f| f == "achievements") => self.send(api, due, now, &mut report)?,
+                Ok(info) if info.features.iter().any(|f| f == "achievements") => {
+                    self.send(api, due, now, &mut report)?;
+                    // Progress waits for a server that knows it from an unlock.
+                    if report.error.is_none() && info.features.iter().any(|f| f == "achievement_progress") {
+                        self.send_progress(api, progress, now, &mut report)?;
+                    }
+                }
                 Ok(_) => report.error = Some("this server has no achievements yet".into()),
                 Err(e) => crate::sync::stop(&mut report, e),
             }
@@ -189,7 +250,7 @@ impl Store {
 
     fn send(&self, api: &Api, due: Vec<(String, i64)>, now: i64, report: &mut FlushReport) -> Result<()> {
         for (id, at) in due {
-            match api.unlock_achievement(&self.game, &AchievementUnlock { id: id.clone(), at }) {
+            match api.unlock_achievement(&self.game, &AchievementUnlock { id: id.clone(), at, progress: None }) {
                 Ok(entry) => {
                     self.with(|j| {
                         // An earlier time that came in meanwhile is sent next time.
@@ -220,11 +281,60 @@ impl Store {
         Ok(())
     }
 
+    fn send_progress(&self, api: &Api, due: Vec<(String, u32)>, now: i64, report: &mut FlushReport) -> Result<()> {
+        for (id, value) in due {
+            match api.unlock_achievement(&self.game, &AchievementUnlock { id: id.clone(), at: now, progress: Some(value) }) {
+                Ok(entry) => {
+                    self.with(|j| {
+                        // A higher value that came in meanwhile is sent next time.
+                        if let Some(p) = j.progress.get_mut(&id).filter(|p| p.value <= entry.progress.max(value)) {
+                            p.sent = true;
+                            p.value = entry.progress.max(value);
+                            p.refused = None;
+                            p.refused_at = None;
+                        }
+                        // The server's unlock counts here too.
+                        if entry.unlocked > 0 && !j.unlocked.contains_key(&id) {
+                            j.unlocked.insert(id.clone(), Entry { at: entry.unlocked, sent: true, refused: None, refused_at: None });
+                        }
+                    })?;
+                    report.pushed += 1;
+                }
+                Err(Error::Api { status: 400 | 404, message, .. }) => {
+                    self.with(|j| {
+                        if let Some(p) = j.progress.get_mut(&id) {
+                            p.refused = Some(message.clone());
+                            p.refused_at = Some(now);
+                        }
+                    })?;
+                    report.rejected.push(crate::sync::Rejected { key: id, message });
+                }
+                Err(e) => {
+                    crate::sync::stop(report, e);
+                    return Ok(());
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Learn what the server knows of `username` for this game, so that another
     /// machine's unlocks count as earned here. Blocks.
     pub fn pull(&self, api: &Api, username: &str) -> Result<usize> {
         let remote = api.achievements(username, Some(&self.game))?;
         self.with(|j| {
+            for a in remote.progress.iter().chain(&remote.achievements).filter(|a| a.progress > 0) {
+                match j.progress.get_mut(&a.id) {
+                    Some(p) if p.value > a.progress => {}
+                    Some(p) => {
+                        p.value = a.progress;
+                        p.sent = true;
+                    }
+                    None => {
+                        j.progress.insert(a.id.clone(), Progress { value: a.progress, sent: true, refused: None, refused_at: None });
+                    }
+                }
+            }
             let mut new = 0;
             for a in remote.achievements {
                 match j.unlocked.get_mut(&a.id) {
@@ -467,6 +577,29 @@ mod tests {
         assert!(s.is_unlocked("elsewhere").unwrap());
         assert_eq!(s.queued().unwrap(), 0);
         assert_eq!(s.list().unwrap().iter().find(|u| u.id == "mine").unwrap().at, 400);
+    }
+
+    #[test]
+    fn progress_counts_up_and_reaches_the_goal() {
+        let (_dir, _accounts, s) = store();
+        assert!(!s.progress("wins-10", 3, 10).unwrap());
+        assert!(!s.progress("wins-10", 2, 10).unwrap(), "lower values do not count");
+        assert_eq!(s.progress_of("wins-10").unwrap(), 3);
+        assert_eq!(s.queued().unwrap(), 1);
+        // Only to a server that knows progress: an older one would unlock.
+        let f = fake("achievements", accepted);
+        let r = s.flush(&api(&f.url)).unwrap();
+        assert_eq!((r.pushed, r.remaining), (0, 1), "{r:?}");
+        assert!(f.log.lock().unwrap().is_empty());
+        let f = fake("achievements,achievement_progress", |_| ("200 OK", r#"{"game":"demo","id":"wins-10","unlocked":0,"progress":3}"#.to_string()));
+        let r = s.flush(&api(&f.url)).unwrap();
+        assert_eq!((r.pushed, r.remaining), (1, 0), "{r:?}");
+        assert!(f.log.lock().unwrap()[0].contains(r#""progress":3"#));
+        assert!(!s.is_unlocked("wins-10").unwrap());
+        // Reaching the goal earns it here at once.
+        assert!(s.progress("wins-10", 10, 10).unwrap());
+        assert!(s.is_unlocked("wins-10").unwrap());
+        assert_eq!(s.queued().unwrap(), 2, "the unlock and the progress");
     }
 
     #[test]

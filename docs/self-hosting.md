@@ -94,7 +94,7 @@ warpzone.example.org {
 | `trust_forwarded_for` | `false` | use `X-Forwarded-For` (only behind your proxy) |
 | `launcher` | none | release source for the launcher's download buttons and updates (same shape as a descriptor's `[install]`, so `hosted = true` works) |
 | `publish_token_file` | none | file with the Bearer token of `wz publish`, at least 16 characters, re-read on every request. Without it, publishing is off. `games_dir` must be writable to take descriptors |
-| `source_url` | the project | where the website links for source and docs |
+| `source_url` | the project | where the website links for source and docs, also beside the launcher's downloads |
 | `legal_email` | none | contact shown on the built-in `/legal` page, which every footer then links |
 | `public_games` | all | the public games: without the beta key a request sees only these, everywhere (see [Public games and a private beta](#public-games-and-a-private-beta)) |
 | `beta_key_file` | none | file with the beta key that shows every other game (header `X-Warpzone-Beta-Key`, cookie `wz_beta`), at least 16 characters, re-read every minute |

@@ -3,6 +3,28 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.92
+
+- The launcher's downloads on the website link to its source code and all
+  its releases on GitHub.
+- Achievements can count towards a goal ("win 100 matches"), come in levels,
+  and the launcher shows how far you are ("locked · 3 / 10"). Your profile
+  adds up the points you earned and can show off up to five achievements, and
+  games can show how rare each one is.
+
+### Under the hood
+
+- Descriptor `[[achievements]]` `goal` and `series`; `progress` in
+  `POST /games/{game}/achievements` (feature `achievement_progress`);
+  `progress`, `points` and `showcase` in `GET /accounts/{name}/achievements`;
+  `PUT /accounts/me/achievements/showcase`; `GET /games/{game}/achievements/stats`.
+  Kit `Achievements::progress` / `progress_seat` / `progress_of`, C
+  `wz_achievement_progress`, `wz_achievement_progress_seat`,
+  `wz_achievement_progress_get`, `wz_achievements_stats`. Clients before
+  0.3.92 get descriptors without `goal` and `series`.
+- `web-launcher-source` (all six languages) under the launcher's downloads on
+  the start page and `/download`, linking `source_url`.
+
 ## 0.3.91
 
 - Games can show since when a friend's account exists, or that of someone who

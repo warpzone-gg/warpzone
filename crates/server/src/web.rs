@@ -428,6 +428,7 @@ pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
                 );
                 html.push_str(&format!(r#"<p class="ver">{}</p>"#, ui.f("web-deck", &[("file", file.into())])));
             }
+            html.push_str(&source_link(&state, ui));
             html
         }
         _ => format!(
@@ -501,13 +502,19 @@ pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
     page(&state, ui, &state.cfg.name, &ui.t("web-description"), &body)
 }
 
+/// The launcher's source and its releases on GitHub, beside its downloads
+/// (2026-12-25).
+fn source_link(state: &AppState, ui: Ui) -> String {
+    format!(r#"<p class="ver"><a href="{}">{}</a></p>"#, esc(&state.cfg.source_url), ui.t("web-launcher-source"))
+}
+
 /// `/download`: the launcher for every platform, a stable address to open on a
 /// phone or tell a friend.
 pub async fn download_page(State(state): State<AppState>, ui: Ui) -> Response {
     let key = crate::releases::launcher_key(&state);
     let rel = state.releases.read().unwrap().get(key).cloned();
     let list = match rel.as_ref().filter(|r| !r.assets.is_empty()) {
-        Some(r) => downloads(ui, Some(r), None),
+        Some(r) => downloads(ui, Some(r), None) + &source_link(&state, ui),
         None => format!(r#"<p class="muted">{}</p>"#, ui.t("web-download-none")),
     };
     let body = format!(

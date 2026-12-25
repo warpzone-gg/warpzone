@@ -809,6 +809,16 @@ impl Api {
         self.get_public(&format!("/accounts/{}/achievements{q}", qs(username)))
     }
 
+    /// How many players earned each of a game's achievements (rarity); public.
+    pub fn achievement_stats(&self, game: &str) -> Result<AchievementStats> {
+        self.get_public(&format!("/games/{}/achievements/stats", qs(game)))
+    }
+
+    /// The up to five earned achievements this account shows on its profile.
+    pub fn set_achievement_showcase(&self, showcase: &AchievementShowcase) -> Result<AchievementShowcase> {
+        self.put("/accounts/me/achievements/showcase", showcase)
+    }
+
     // ------------------------------------------------------------ replays
 
     /// Upload a `.wzreplay` file. `duration_ticks`: a header is written before

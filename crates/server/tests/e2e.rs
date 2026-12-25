@@ -89,8 +89,16 @@ url = "https://example.org/demo/PROVENANCE.md"
 licence = "MIT"
 [[achievements]]
 id = "first-win"
+points = 10
 name = { en = "First win", de = "Erster Sieg" }
 description = { en = "Win a game" }
+[[achievements]]
+id = "wins-10"
+points = 25
+goal = 10
+series = "wins"
+name = { en = "Ten wins" }
+description = { en = "Win ten games" }
 [[achievements]]
 id = "secret"
 hidden = true
@@ -1148,6 +1156,38 @@ fn achievements() {
     assert_eq!(anon.get("/games/demo").1["achievements"][0]["name"]["de"], "Erster Sieg");
     assert!(!api.game("demo").unwrap().achievements.is_empty());
     assert!(Http::of(&api).old_client().get("/games/demo").1.get("achievements").is_none());
+
+    // Progress towards a goal (0.3.92): kept, highest wins, earned at the goal.
+    let progress = |v: u32, at: i64| pa.post("/games/demo/achievements", serde_json::json!({ "id": "wins-10", "progress": v, "at": at }));
+    let (code, r) = progress(4, 500);
+    assert_eq!((code, r["unlocked"].as_i64(), r["progress"].as_u64()), (200, Some(0), Some(4)), "{r}");
+    assert_eq!(progress(2, 500).1["progress"], 4, "lower values do not count");
+    assert_eq!(pa.post("/games/demo/achievements", serde_json::json!({ "id": "first-win", "progress": 1 })).0, 400, "no goal");
+    let got = anon.get("/accounts/playera/achievements?game=demo").1;
+    assert_eq!(got["achievements"].as_array().unwrap().len(), 2, "progress alone is not earned: {got}");
+    assert_eq!((got["progress"][0]["id"].as_str(), got["progress"][0]["progress"].as_u64()), (Some("wins-10"), Some(4)), "{got}");
+    assert_eq!(got["points"], 10);
+    // Nobody but PlayerA has anything yet; the stats say how rare each is.
+    let st = anon.get("/games/demo/achievements/stats").1;
+    assert_eq!(st, serde_json::json!({ "game": "demo", "players": 1, "earned": { "first-win": 1, "secret": 1 } }));
+    let (_, r) = progress(12, 600);
+    assert_eq!((r["unlocked"].as_i64(), r["progress"].as_u64()), (Some(600), Some(12)), "{r}");
+    assert_eq!(progress(20, 700).1["unlocked"], 600, "earned once, progress goes on");
+    assert_eq!(anon.get("/accounts/playera/achievements").1["points"], 35);
+    assert_eq!(anon.get("/games/demo").1["achievements"][1]["goal"], 10);
+
+    // The showcase: up to five earned ones, in the player's order.
+    let show = |list: serde_json::Value| pa.put("/accounts/me/achievements/showcase", serde_json::json!({ "achievements": list }));
+    let wins = serde_json::json!({ "game": "demo", "id": "wins-10" });
+    let first = serde_json::json!({ "game": "demo", "id": "first-win" });
+    assert_eq!(show(serde_json::json!([wins, first])).0, 200);
+    assert_eq!(anon.get("/accounts/playera/achievements").1["showcase"], serde_json::json!([wins, first]));
+    assert_eq!(show(serde_json::json!([first, first])).0, 400, "twice");
+    assert_eq!(show(serde_json::json!([{ "game": "demo", "id": "nope" }])).0, 400, "not earned");
+    assert_eq!(show(serde_json::Value::Array(vec![first.clone(); 6])).0, 400, "too many");
+    assert_eq!(show(serde_json::json!([first])).0, 200);
+    assert_eq!(anon.get("/accounts/playera/achievements").1["showcase"], serde_json::json!([first]));
+    assert_eq!(anon.put("/accounts/me/achievements/showcase", serde_json::json!({ "achievements": [] })).0, 401);
 
     assert_eq!(pa.delete("/accounts/me").0, 200);
     assert_eq!(anon.get("/accounts/playera/achievements").0, 404);

@@ -156,6 +156,44 @@ impl Achievements {
         self.unlock_seats(seats, &all, machine, id)
     }
 
+    /// Progress towards `id`'s `goal` for the account of a seat (the highest
+    /// value counts; pass the descriptor's `goal`, so reaching it unlocks at
+    /// once). Returns whether that made it newly earned here. Like
+    /// [`Achievements::unlock`], only for accounts of this machine.
+    pub fn progress(&self, seat_account: &str, id: &str, value: u32, goal: u32) -> crate::Result<bool> {
+        if self.muted.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        let Some(account) = self.local_account(seat_account) else {
+            return Ok(false);
+        };
+        let new = self.store(&account)?.progress(id, value, goal)?;
+        self.sender.waiting.lock().unwrap().insert(account);
+        self.send_in_background();
+        Ok(new)
+    }
+
+    /// [`Achievements::progress`] for everybody on `seat` who plays on this
+    /// `machine`. Returns how many earned it for the first time here.
+    pub fn progress_seat(&self, seats: &Seats, seat: SeatId, machine: MachineId, id: &str, value: u32, goal: u32) -> crate::Result<usize> {
+        let Some(s) = seats.seat(seat) else { return Ok(0) };
+        let mut new = 0;
+        for p in s.control.players().iter().filter_map(|p| seats.player(*p)) {
+            if let Some(a) = p.account.as_deref().filter(|_| p.machine == machine) {
+                new += self.progress(a, id, value, goal)? as usize;
+            }
+        }
+        Ok(new)
+    }
+
+    /// An account's progress towards `id`, as far as this machine knows.
+    pub fn progress_of(&self, seat_account: &str, id: &str) -> crate::Result<u32> {
+        match self.local_account(seat_account) {
+            Some(a) => Ok(self.store(&a)?.progress_of(id)?),
+            None => Ok(0),
+        }
+    }
+
     /// Whether an account has `id`, as far as this machine knows.
     pub fn is_unlocked(&self, seat_account: &str, id: &str) -> crate::Result<bool> {
         match self.local_account(seat_account) {

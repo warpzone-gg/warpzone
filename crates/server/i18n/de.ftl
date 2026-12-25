@@ -51,6 +51,7 @@ web-needs = Benötigt: { $what }
 web-plays = Engine für die Spieldateien von { $what }
 web-deck = <b>Steam Deck:</b> Lade im Desktop-Modus { $file } herunter und öffne es – es installiert den Launcher und fügt ihn mit Bildern zu Steam hinzu, bereit für den Gaming-Modus.
 web-launcher-github = Launcher-Builds auf GitHub
+web-launcher-source = Quellcode und alle Versionen auf GitHub
 web-launcher-soon = Das erste Launcher-Release ist unterwegs; bis dahin funktionieren die Spiele auch allein.
 web-hero-1 = Gemeinsam spielen.
 web-hero-2 = Über Spiele hinweg.

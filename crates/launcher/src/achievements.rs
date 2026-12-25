@@ -44,6 +44,8 @@ pub struct Row {
     pub scope: AchievementScope,
     pub icon: Option<String>,
     pub state: State,
+    /// Progress towards the descriptor's `goal`, as the server knows it (0.3.92).
+    pub progress: Option<(u32, u32)>,
 }
 
 impl Row {
@@ -75,7 +77,12 @@ pub fn localized<'a>(texts: &'a BTreeMap<String, String>, order: &[String]) -> &
 /// hidden ones last. An id this catalog does not know yet (a game can be ahead of it)
 /// still shows, under its id.
 pub fn rows(desc: &GameDescriptor, local: &[Unlocked], server: Option<&[AchievementEntry]>, order: &[String]) -> Vec<Row> {
-    let on_server = |id: &str| server.into_iter().flatten().find(|e| e.game == desc.id && e.id == id);
+    // Entries with `unlocked` 0 carry only progress (0.3.92).
+    let on_server = |id: &str| server.into_iter().flatten().find(|e| e.game == desc.id && e.id == id && e.unlocked > 0);
+    let progress = |id: &str, goal: Option<u32>| {
+        let p = server.into_iter().flatten().filter(|e| e.game == desc.id && e.id == id).map(|e| e.progress).max().unwrap_or(0);
+        goal.map(|g| (p.min(g), g))
+    };
     let state = |id: &str| -> State {
         let (mine, there) = (local.iter().find(|u| u.id == id), on_server(id));
         match (mine, there) {
@@ -104,11 +111,12 @@ pub fn rows(desc: &GameDescriptor, local: &[Unlocked], server: Option<&[Achievem
             scope: a.scope,
             icon: a.icon.clone(),
             state: state(&a.id),
+            progress: progress(&a.id, a.goal),
         })
         .collect();
     let known: BTreeSet<&str> = desc.achievements.iter().map(|a| a.id.as_str()).collect();
     let mut extra: BTreeSet<&str> = local.iter().map(|u| u.id.as_str()).filter(|i| !known.contains(i)).collect();
-    extra.extend(server.into_iter().flatten().filter(|e| e.game == desc.id && !known.contains(e.id.as_str())).map(|e| e.id.as_str()));
+    extra.extend(server.into_iter().flatten().filter(|e| e.game == desc.id && e.unlocked > 0 && !known.contains(e.id.as_str())).map(|e| e.id.as_str()));
     for id in extra {
         out.push(Row {
             id: id.into(),
@@ -119,6 +127,7 @@ pub fn rows(desc: &GameDescriptor, local: &[Unlocked], server: Option<&[Achievem
             scope: AchievementScope::Player,
             icon: None,
             state: state(id),
+            progress: None,
         });
     }
     out.sort_by_key(|r| match &r.state {
@@ -195,7 +204,7 @@ impl App {
                     Ok(l) => app.trophies.local = l,
                     Err(e) => app.toast(e),
                 }
-                app.trophies.server = server.map(|s| s.achievements);
+                app.trophies.server = server.map(|s| s.achievements.into_iter().chain(s.progress).collect());
             })
         });
     }
@@ -377,7 +386,10 @@ fn row(ui: &mut egui::Ui, r: &Row, icon: Option<&TextureHandle>) {
             }
             ui.horizontal_wrapped(|ui| {
                 match &r.state {
-                    State::Locked => badge(ui, &t("lc-achievements-locked"), MUTED),
+                    State::Locked => match r.progress.filter(|(p, _)| *p > 0) {
+                        Some((p, goal)) => badge(ui, &format!("{} · {p} / {goal}", t("lc-achievements-locked")), MUTED),
+                        None => badge(ui, &t("lc-achievements-locked"), MUTED),
+                    },
                     State::Unlocked { at, sync } => {
                         badge(ui, &tr!("lc-achievements-unlocked", date = crate::tr::date(*at)), OK);
                         match sync {
@@ -440,7 +452,7 @@ description = { en = "Plain" }
     }
 
     fn there(id: &str, at: i64) -> AchievementEntry {
-        AchievementEntry { game: "g".into(), id: id.into(), unlocked: at }
+        AchievementEntry { game: "g".into(), id: id.into(), unlocked: at, progress: 0 }
     }
 
     fn en() -> Vec<String> {
@@ -464,7 +476,7 @@ description = { en = "Plain" }
         let r = rows(&desc(), &[], Some(&[there("second", 7)]), &en());
         assert_eq!(r[0].state, State::Unlocked { at: 7, sync: Sync::OtherDevice });
         // Another game's unlock with the same id is not ours.
-        let other = AchievementEntry { game: "h".into(), id: "first".into(), unlocked: 1 };
+        let other = AchievementEntry { game: "h".into(), id: "first".into(), unlocked: 1, progress: 0 };
         assert!(rows(&desc(), &[], Some(&[other]), &en()).iter().all(|r| !r.unlocked()));
     }
 

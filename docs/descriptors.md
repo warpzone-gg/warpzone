@@ -462,6 +462,8 @@ id = "first-win"             # 1-32 of a-z 0-9 _ - .
 points = 10                  # optional
 hidden = false               # optional: not shown before it is earned
 scope = "player"             # optional: "player" (default), "group" or "game"
+goal = 10                    # optional (0.3.92): a count to reach; the game reports progress
+series = "wins"              # optional (0.3.92): entries of one series are its levels
 icon = "art/first-win.png"   # optional, our own art: a relative path or an https URL
 name = { en = "First win", de = "Erster Sieg", zh-Hans = "首胜" }
 description = { en = "Win a game", de = "Gewinne ein Spiel" }
@@ -484,6 +486,18 @@ descriptor is only mentioned by `wz publish` (it may ship in the packages).
 
 `name` (up to 100 characters) and `description` (up to 400) map language tags to
 text, and `en` is required in both. At most 1000 achievements per game.
+
+`goal` (0.3.92) makes it a count ("win 100 matches"): the game reports
+progress (`progress` / `wz_achievement_progress`), the highest value counts,
+and reaching the goal earns it; launchers show "3 / 10" while it is locked.
+Levels of one achievement are separate entries with the same `series`, each
+with its own goal, points and icon (`wins-10`, `wins-100`, `wins-1000`); the
+game reports the same count to each. Players see on their profile the sum of
+the `points` they earned and up to five achievements they choose to show, and
+the server tells how many players earned each one (rarity,
+[api](api.md#achievements)). Icons may be up to 512 KiB, so 128×128 art is
+fine. Servers before 0.3.92 refuse a descriptor with `goal` or `series`, and
+clients before 0.3.92 get it without.
 
 `scope` says who earns it, and the launcher shows it on the
 achievement:

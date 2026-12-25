@@ -439,6 +439,13 @@ int wz_achievement_unlock_seat(const char *game, const wz_seats *seats, uint32_t
  * game makes the same call; each unlocks for its own players. Returns how many are new. */
 int wz_achievement_unlock_seats(const char *game, const wz_seats *seats, const uint32_t *which, size_t count, uint16_t machine, const char *id);
 int wz_achievement_unlock_game(const char *game, const wz_seats *seats, uint16_t machine, const char *id);
+/* Progress towards an achievement with a goal ("win 100 matches", levels of one
+ * series): the highest value counts. goal: the descriptor's goal (0 = only record),
+ * so reaching it unlocks at once; the server unlocks at the goal too. Returns 1 when
+ * that made it newly earned here, 0 when not, -1 on error. Never blocks. */
+int wz_achievement_progress(const char *game, const char *account, const char *id, uint32_t value, uint32_t goal);
+int wz_achievement_progress_seat(const char *game, const wz_seats *seats, uint32_t seat, uint16_t machine, const char *id, uint32_t value, uint32_t goal);
+int64_t wz_achievement_progress_get(const char *game, const char *account, const char *id); /* this machine; -1 on error */
 void wz_achievements_mute(const char *game, int muted);
 char *wz_achievements_list(const char *game, const char *account); /* JSON [{"id","at","sent","refused"}]: this machine */
 int wz_achievements_flush(const char *game, const char *server);   /* BLOCKS. Unlocks still waiting, -1 on error */
@@ -447,6 +454,8 @@ int wz_achievements_flush(const char *game, const char *server);   /* BLOCKS. Un
  * next run or the launcher), -1 on error. 2000 is plenty. */
 int wz_achievements_shutdown(const char *game, uint32_t timeout_ms);
 char *wz_achievements_of(const char *username, const char *game, const char *server); /* BLOCKS. Public, game may be NULL */
+/* BLOCKS. Public: {"game","players","earned":{id: count}}; rarity = earned[id] / players. */
+char *wz_achievements_stats(const char *game, const char *server);
 
 /* ---- crash, problem and idea reports ----------------------------------- */
 

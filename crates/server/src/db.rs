@@ -189,7 +189,23 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     c.execute_batch(SCHEMA)?;
     migrate_account_ids(&c)?;
     add_account_columns(&c)?;
+    add_achievement_columns(&c)?;
     Ok(c)
+}
+
+/// Columns added to `achievements` (0.3.92): progress towards a `goal`
+/// (`unlocked` 0 while only that), and the place in the account's showcase.
+const ACHIEVEMENT_COLUMNS: &[(&str, &str)] = &[("progress", "INTEGER NOT NULL DEFAULT 0"), ("shown", "INTEGER NOT NULL DEFAULT 0")];
+
+fn add_achievement_columns(c: &Connection) -> rusqlite::Result<()> {
+    let mut st = c.prepare("SELECT name FROM pragma_table_info('achievements')")?;
+    let have = st.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+    for (name, kind) in ACHIEVEMENT_COLUMNS {
+        if !have.iter().any(|h| h == name) {
+            c.execute_batch(&format!("ALTER TABLE achievements ADD COLUMN {name} {kind};"))?;
+        }
+    }
+    Ok(())
 }
 
 fn add_account_columns(c: &Connection) -> rusqlite::Result<()> {
