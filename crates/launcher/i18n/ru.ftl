@@ -236,6 +236,7 @@ lc-rooms-empty = Сейчас нет публичных комнат. Созда
 lc-room-details = { $game } · игроки: { $players }/{ $max } · v{ $version }
 lc-room-on-server = на сервере { $server }
 lc-room-on-lan = в этой сети (без сервера)
+lc-room-member-since = { $name } (с { $month })
 lc-skill-beginners = новички
 lc-skill-mixed = разный уровень
 lc-skill-experienced = опытные

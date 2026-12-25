@@ -146,6 +146,11 @@ pub fn date_time(iso: &str) -> String {
     }
 }
 
+/// A Unix time as its month, the same in every language: 2026-12.
+pub fn month(t: i64) -> String {
+    date(t)[..7].to_string()
+}
+
 /// A Unix time as a date, the same in every language: 2026-11-01.
 pub fn date(t: i64) -> String {
     let days = t.div_euclid(86_400);

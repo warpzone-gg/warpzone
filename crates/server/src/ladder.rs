@@ -147,6 +147,7 @@ pub fn load_rating(db: &Connection, game: &str, queue: &str, season: &str, accou
 struct QueueEntry {
     account: i64,
     username: String,
+    created: i64,
     key: String,
     candidates: Vec<String>,
     rating: i32,
@@ -260,6 +261,7 @@ fn start_match(state: &AppState, bucket: &Bucket, n_teams: usize, players: Vec<Q
             host: Member {
                 account: host.account,
                 username: host.username.clone(),
+                since: host.created,
                 key: host.key.clone(),
                 candidates: host.candidates.clone(),
                 relay: None,
@@ -329,6 +331,7 @@ pub async fn queue_join(State(state): State<AppState>, auth: Auth, Json(req): Js
     v.push(QueueEntry {
         account: acc.id,
         username: acc.username,
+        created: acc.created,
         key: auth.key.clone(),
         candidates: req.candidates,
         rating: display(r.mu, r.sigma),

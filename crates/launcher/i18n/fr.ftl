@@ -214,6 +214,7 @@ lc-rooms-empty = Aucun salon public pour le moment. Hébergez-en un depuis la pa
 lc-room-details = { $game } · { $players }/{ $max } joueurs · v{ $version }
 lc-room-on-server = sur { $server }
 lc-room-on-lan = sur ce réseau (sans serveur)
+lc-room-member-since = { $name } (depuis { $month })
 lc-skill-beginners = débutants
 lc-skill-mixed = niveau mixte
 lc-skill-experienced = expérimentés

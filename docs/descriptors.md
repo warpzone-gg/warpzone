@@ -85,7 +85,7 @@ kept and served. On the API, see [`GET /games`](api.md#games-and-releases).
 | `name` | string | display name |
 | `tagline` | [text](#languages) | one line for tiles and cards |
 | `description` | [text](#languages) | paragraphs (blank line between) for the game page |
-| `homepage` | URL | project page |
+| `homepage` | URL | the project's own site or source repository: a *Project page* button on the game's page and a link on its card on the start page |
 | `art` | URL | banner image for the website card (else a generated gradient) |
 | `accent` | `#rrggbb` | accent colour of cards and generated artwork |
 | `motif` | string | generated artwork style: `arena`, `blocks`, `castle`, `crypt`, `pipes`, `ruins`, `tanks`, `waves` (default) |

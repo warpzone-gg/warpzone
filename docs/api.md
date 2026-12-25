@@ -48,14 +48,15 @@ client library does this transparently). Limit: `logins_per_ip_per_minute`.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/accounts` | 🔑 | `{"username"}` → `Account`. 3–16 ASCII letters, digits, `_`, `-`; case-insensitively unique; reserved and blocked words refused. `registrations_per_ip_per_day` |
-| GET | `/accounts/me` | 🔑 | `{"key", "account", "roles"}` |
+| POST | `/accounts` | 🔑 | `{"username"}` → `Account`. 3–16 ASCII letters, digits, `_`, `-`; case-insensitively unique; reserved and blocked words refused, and so are names another account gave up less than 90 days ago. `registrations_per_ip_per_day` |
+| GET | `/accounts/me` | 🔑 | `{"key", "account", "roles", "next_rename"}` — `next_rename`: from when the account may change its name (Unix time; now when it may) |
+| POST | `/accounts/me/rename` | 👤 | `{"username"}` → `Account` — another name, once every 30 days (2026-12-24; `409` `rename_wait` with the date before that). Another spelling of the same name is free. The old name stays reserved for the account for 90 days (it may take it back) and in its history for moderators; ratings, scores, friends, achievements, replays and synced data stay with the account. After a moderator's rename the player may choose a name at once, but not the one taken away |
 | DELETE | `/accounts/me` | 👤 | delete account, devices, ratings, scores, [sync](#sync) data (settings, progress, savegames), friends, requests, blocks, achievements and the [replays](#replays) it uploaded; published mods stay, ownerless, and its seats in other people's replays become `deleted player` |
 | POST | `/accounts/me/link-code` | 👤 | `{"code", "expires_in": 600}` — 8 characters |
 | POST | `/accounts/link` | 🔑 | `{"code"}` → `Account`: adds this device's key to the code's account (max 10 devices) |
 | GET | `/accounts/me/keys` | 👤 | `[{"key", "added"}]` |
 | DELETE | `/accounts/me/keys/{key}` | 👤 | remove another device |
-| GET | `/accounts/{username}` | — | `Profile`: username, created, ratings per game/queue/season |
+| GET | `/accounts/{username}` | — | `Profile`: username, `created` (the account's age: "since December 2026"), ratings per game/queue/season |
 | GET | `/accounts/{username}/achievements?game=` | — | see [achievements](#achievements) |
 | GET | `/accounts/me/friend-code` | 👤 | see [friends](#friends) |
 | POST | `/accounts/me/friend-code` | 👤 | see [friends](#friends) |
@@ -70,8 +71,15 @@ client library does this transparently). Limit: `logins_per_ip_per_minute`.
 | GET | `/games/{game}/release` | `ReleaseInfo`: newest release, assets per platform (`linux`, `windows`, `deck`, `portmaster`), notes, checksum file URL. `{game}` = `launcher` for the launcher |
 | GET | `/games/{game}/achievements/{id}/icon` | an achievement's icon as `wz publish` uploaded it (PNG or JPEG), `404` without one. Launchers from 0.3.53 fetch it when a relative `icon` is not in the install folder |
 | GET | `/games/{game}/tile` | the server's launcher-only tile (PNG or JPEG), `404` without one. `/games` and `/games/{game}` name it as `tile` (a short hash of the image) for clients from 0.3.7; the website never links it |
-| GET | `/games/{game}/changelog` | `[ChangelogEntry]`: recent releases, newest first, with Markdown notes |
-| GET | `/games/{game}/updates?current=<version>` | `UpdateInfo`: `update_available`, `latest`, `changes` newer than `current` |
+| GET | `/games/{game}/changelog?lang=` | `[ChangelogEntry]`: recent releases, newest first, with Markdown notes |
+| GET | `/games/{game}/updates?current=<version>&lang=` | `UpdateInfo`: `update_available`, `latest`, `changes` newer than `current` |
+
+**Release notes in several languages** (0.3.88): `ReleaseInfo` and
+`ChangelogEntry` carry `notes_i18n` (language tag → Markdown, `en` among
+them) beside `notes`, which stays the English text for older readers. With
+`?lang=<tag>` on `changelog` and `updates`, `notes` is that language's (or its
+base language's, `de` for `de-AT`), English where a release has no such text;
+readers of the map pick the same way (`warpzone_protocol::api::notes_in`).
 | GET | `/games/{game}/releases` | `[ReleaseEntry]` of a hosted game, newest first: `{"version", "published", "prerelease", "rules"?, "pinned", "kept", "bytes"}` (`rules`: a string when it has one number, a list otherwise) — `kept`: its files can still be downloaded, `bytes` what they take |
 | GET | `/games/{game}/releases/{version}` | `ReleaseInfo` of one exact version of a hosted game, whatever is newest; `rules` when it was published with rules numbers (a string for one, a list for several) |
 | GET | `/releases/{game}/{version}/{asset}` | a hosted file: `Range` (one range), `ETag`, `x-warpzone-sha256`; only assets of a finalised release |
@@ -118,7 +126,8 @@ for any other `{game}`, and for the launcher, it is a wrong token (`401`).
 | PUT | `/publish/{game}/achievements/{id}/icon` | an achievement's icon, a PNG or JPEG up to 512 KiB, for an `{id}` the game's descriptor lists (`404` otherwise): `games_dir/achievement-icons/<game>/<id>.img`. `wz publish --descriptor` sends every relative `icon` found next to the descriptor |
 | PUT, DELETE | `/publish/{game}/tile` | the launcher-only library tile: a PNG or JPEG up to 4 MiB (portrait 2:3), `games_dir/tiles/<game>.img`; any catalog game, hosted or not. Answers `{game, size, tile}`. `wz tile <game> <file>` / `--remove` |
 | PUT | `/publish/{game}/{version}/{asset}` | one file, streamed to disk, up to 1 GiB (`413`). `x-warpzone-sha256` is optional: the upload fails if the hash differs. Answers `{name, size, sha256}`. Replaces an earlier upload of that name until finalised |
-| POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes, rules?}`: the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. `rules`: its [rules numbers](integration.md#rules-numbers), a string or a list of up to 32 (one per game the release holds). The files of older versions no longer needed are deleted then (their notes stay in the changelog; [hosted releases](descriptors.md#hosted-releases)) |
+| POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes, notes_i18n?, rules?}` (`notes_i18n`: the notes per language, `en` required, at most 32): the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. `rules`: its [rules numbers](integration.md#rules-numbers), a string or a list of up to 32 (one per game the release holds). The files of older versions no longer needed are deleted then (their notes stay in the changelog; [hosted releases](descriptors.md#hosted-releases)) |
+| PUT | `/publish/{game}/{version}/notes` | body: new notes for a published release, Markdown, or a JSON object `{"en": "…", "de": "…"}` for several languages (0.3.88); its files never change |
 | POST | `/publish/{game}/{version}/pin` | `{"pinned": bool}`: keep this release's files whatever is published after it, or let them go. Answers its `ReleaseEntry`; `409` when its files are gone already |
 
 `{version}` is semver, `{asset}` 1–128 of `A-Z a-z 0-9 . _ + -`, without a leading
@@ -198,9 +207,15 @@ usual rules. Spectators bring no `local_players`; a player cannot also watch.
 
 `JoinResponse` is either `{"status": "joined", "room", "session": {"ticket",
 "role"}, "peers": [PeerInfo]}` or `{"status": "knocking", "room", "knock"}`.
-`PeerInfo` = `{"account", "username", "key", "role", "candidates", "relay":
+`PeerInfo` = `{"account", "username", "since", "key", "role", "candidates", "relay":
 {"channel", "side", "token"}}` — everything needed to connect
-([protocol](protocol.md)).
+([protocol](protocol.md)); `since` is when that account was created (Unix
+time; absent from servers before 0.3.88).
+
+**Account age** (0.3.88): so that players see with whom they play,
+`RoomInfo.since` maps every name in `members` and `local_players` to when its
+account was created (Unix time), `PeerInfo.since` and the `knock` event's
+`since` say it for one player. Older servers leave them out.
 
 Access rules: unlisted rooms answer `404` unless the code, the invite secret
 or an earlier approval is given; `code` rooms need the code (or invite);
@@ -238,7 +253,7 @@ staff keys without an account, the key):
 
 | `type` | Fields | Who |
 |---|---|---|
-| `knock` | `room, knock, account, username` | host |
+| `knock` | `room, knock, account, username, since` | host |
 | `knock_result` | `room, accepted, joined?` | joiner |
 | `peer_joined` | `room, peer: PeerInfo` | host |
 | `peer_left` | `room, account` | members |
@@ -320,7 +335,8 @@ read that as "boards not available yet". Scores: 120 an hour per account,
 | POST | `/moderation/notes` | 🛡 | `{"game", "name", "version", "text"}` |
 | POST | `/moderation/reports/{id}/close` | ⚖ | close a report |
 | GET | `/moderation/feedback?game=` | 🛡 | the newest 200 feedback reports (`FeedbackEntry`: count, first/last seen, when it was passed on) |
-| POST | `/moderation/accounts/{username}/rename` | ⚖ | `{"username"}` — force a rename |
+| POST | `/moderation/accounts/{username}/rename` | ⚖ | `{"username"}` — force a rename; the old name goes to the account's history, reserved 90 days, and the account cannot take it back |
+| GET | `/moderation/accounts/{name}/names` | ⚖ | `NameHistory` `{"username", "created", "former": [{"username", "changed", "reserved_until", "by_moderator"}]}`, newest first; `{name}` is the account's name or one it had |
 
 ## Friends
 

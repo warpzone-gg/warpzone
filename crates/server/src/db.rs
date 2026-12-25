@@ -13,6 +13,18 @@ CREATE TABLE IF NOT EXISTS accounts (
   username_lc TEXT NOT NULL UNIQUE,
   created INTEGER NOT NULL
 );
+-- Names an account gave up (2026-12-24): reserved for it a while, and the
+-- history moderators see. Goes with the account.
+CREATE TABLE IF NOT EXISTS former_names (
+  account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  username TEXT NOT NULL,
+  username_lc TEXT NOT NULL,
+  changed INTEGER NOT NULL,
+  reserved_until INTEGER NOT NULL,
+  forced INTEGER NOT NULL DEFAULT 0 -- 1: a moderator changed it
+);
+CREATE INDEX IF NOT EXISTS former_names_lc ON former_names (username_lc);
+CREATE INDEX IF NOT EXISTS former_names_account ON former_names (account);
 CREATE TABLE IF NOT EXISTS keys (
   key TEXT PRIMARY KEY,
   account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

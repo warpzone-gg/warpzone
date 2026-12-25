@@ -369,11 +369,15 @@ Entry rules and what you must handle:
 |---|---|---|
 | `open` | joins at once | — |
 | `code` | must type the code (or use the invite link) | — |
-| `approve` | knocks | `WZ_EVENT_KNOCK` `{"knock","account","username"}` → `wz_answer_knock(wz, knock, 1/0)` |
+| `approve` | knocks | `WZ_EVENT_KNOCK` `{"knock","account","username","since"}` → `wz_answer_knock(wz, knock, 1/0)` |
 
-Guests appear as `WZ_EVENT_PEER_JOINED` (`{"account","username"}`), then
+Guests appear as `WZ_EVENT_PEER_JOINED` (`{"account","username","since"}`), then
 `WZ_EVENT_PEER_CONNECTED` (`{"relayed": bool}`) once a path works.
-`wz_kick(wz, account, ban)` removes one.
+`wz_kick(wz, account, ban)` removes one. `since` is when that player's
+account was created (Unix time; 0 when not known: a LAN room, a server
+before 0.3.88): show it beside the name ("since December 2026") where your
+room shows its players, so one sees with whom one plays. Room lists carry
+it too, as `since` (name → time) in each room.
 
 ### Browsing and joining
 
@@ -588,7 +592,10 @@ answers: call `wz_accounts_reconcile(NULL)` once online (it blocks; use your
 loading screen or a thread) — the launcher does it too. If the name was
 taken meanwhile, the account shows `"name_conflict": true`: the next time the
 picker shows it, ask for another name (`wz_accounts_rename`, then
-`wz_accounts_register`). Registered names do not change.
+`wz_accounts_register`). A registered name is changed by its player in the
+launcher, at most once every 30 days (2026-12-24); ratings, achievements,
+friends and saves stay with the account, whose id never changes — key what
+you keep by the account id, never by the name.
 
 **Removing** an account from this machine (`wz_accounts_remove`) deletes only
 its local key, settings and cache; the account lives on with its other

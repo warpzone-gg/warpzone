@@ -102,6 +102,8 @@ Publishing to a server that hosts releases (token in WARPZONE_PUBLISH_TOKEN):
   release pin|unpin <game> <version>
                                  keep a release's files whatever is published after it, or let them go
   notes <game> <version> <FILE>  replace the player-facing release notes of a published version
+                                 (FILE as for publish --notes: Markdown, a JSON file
+                                 {en: …, de: …} or one per version, or a folder of <lang>.md)
   tile <game> <FILE>|--remove    the game's library tile in every launcher (PNG or JPEG,
                                  portrait 2:3); never shown on the website
 
@@ -139,6 +141,8 @@ Moderation (moderator/reviewer keys):
   close-report <id>
   feedback [game]                newest crash, problem and idea reports
   rename-user <old> <new>
+  names <name>                   an account's name now and its former names
+                                 (found by either)
 
 Network diagnostics:
   netcheck                       show this machine's addresses as the server sees them
@@ -184,15 +188,13 @@ fn publish_cmd(server: &str, a: &[String]) {
     let mut assets = Vec::new();
     let mut rest = a[1..].iter();
     let mut positional = Vec::new();
+    let mut notes_file: Option<String> = None;
     while let Some(x) = rest.next() {
         let mut value = |what: &str| rest.next().cloned().unwrap_or_else(|| die(&format!("{x} needs {what}")));
         match x.as_str() {
             "--prerelease" => rel.prerelease = true,
             "--name" => rel.name = value("a name"),
-            "--notes" => {
-                let file = value("a file");
-                rel.notes = std::fs::read_to_string(&file).unwrap_or_else(|e| die(&format!("{file}: {e}")));
-            }
+            "--notes" => notes_file = Some(value("a file or folder")),
             "--descriptor" => rel.descriptor = Some(PathBuf::from(value("a file"))),
             "--art" => rel.art = Some(PathBuf::from(value("a file"))),
             "--rules" => {
@@ -216,6 +218,10 @@ fn publish_cmd(server: &str, a: &[String]) {
         die("usage: wz publish <game> <version> [--prerelease] [--name N] [--notes FILE] [--descriptor FILE] [--art FILE] [--rules R] <assets...>");
     }
     let (game, version) = (&positional[0], &positional[1]);
+    // Markdown, a JSON file of languages (per version or not) or a folder of <language>.md.
+    if let Some(file) = &notes_file {
+        (rel.notes, rel.notes_i18n) = ok(publish::read_notes(std::path::Path::new(file), version));
+    }
     let done = ok(publish::publish(server, token.trim(), game, version, &rel, &assets, &mut |line| eprintln!("{line}")));
     for (platform, asset) in &done.release.assets {
         println!("{platform:<10} {} ({} bytes, sha256 {})", asset.name, asset.size, asset.sha256.as_deref().unwrap_or("?"));
@@ -367,8 +373,8 @@ fn main() {
                 die("WARPZONE_PUBLISH_TOKEN is not set");
             }
             let (game, version, file) = (arg(a, 1, "game"), arg(a, 2, "version"), arg(a, 3, "notes file"));
-            let notes = std::fs::read_to_string(file).unwrap_or_else(|e| die(&format!("{file}: {e}")));
-            ok(warpzone_core::publish::set_notes(&server, token.trim(), game, version, &notes));
+            let (notes, i18n) = ok(warpzone_core::publish::read_notes(std::path::Path::new(file), version));
+            ok(warpzone_core::publish::set_notes(&server, token.trim(), game, version, &notes, &i18n));
             println!("{game} {version}: new release notes are live");
         }
         "tile" => {
@@ -733,6 +739,10 @@ fn main() {
         "rename-user" => {
             let v: serde_json::Value =
                 ok(api(&server).post(&format!("/moderation/accounts/{}/rename", arg(a, 1, "old")), &serde_json::json!({ "username": arg(a, 2, "new") })));
+            print(&v);
+        }
+        "names" => {
+            let v: serde_json::Value = ok(api(&server).get(&format!("/moderation/accounts/{}/names", arg(a, 1, "name"))));
             print(&v);
         }
         "netcheck" => netcheck(&server),

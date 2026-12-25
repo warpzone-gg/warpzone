@@ -160,6 +160,26 @@ pub struct Profile {
     pub ratings: Vec<ProfileRating>,
 }
 
+/// `GET /api/v1/moderation/accounts/{name}/names` — an account's names.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct NameHistory {
+    pub username: String,
+    pub created: i64,
+    /// Newest first.
+    pub former: Vec<FormerName>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct FormerName {
+    pub username: String,
+    /// When the account stopped using it.
+    pub changed: i64,
+    /// Nobody else may take it before this.
+    pub reserved_until: i64,
+    /// A moderator changed it (the account cannot take it back).
+    pub by_moderator: bool,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ProfileRating {
     pub game: String,
@@ -310,6 +330,10 @@ pub struct CreateRoom {
     pub max_spectators: Option<u32>,
 }
 
+fn is_zero(v: &i64) -> bool {
+    *v == 0
+}
+
 /// A room as the browser sees it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct RoomInfo {
@@ -356,6 +380,12 @@ pub struct RoomInfo {
     /// servers leave it out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub local_players: Vec<String>,
+    /// When the account of each name in `members` and `local_players` was
+    /// created (Unix time), so a game can show with whom one plays ("since
+    /// December 2026"). Older servers leave it out; so do rooms of other
+    /// servers whose server does not send it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub since: BTreeMap<String, i64>,
 }
 
 fn default_max_spectators() -> u32 {
@@ -566,6 +596,9 @@ pub struct PeerSession {
 pub struct PeerInfo {
     pub account: i64,
     pub username: String,
+    /// When that account was created (Unix time); 0 from servers before 0.3.88.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub since: i64,
     /// The peer's device key (hex); its handshake must be signed by it.
     pub key: String,
     pub role: Role,
@@ -670,7 +703,15 @@ pub struct EventEnvelope {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerEvent {
     /// Host: somebody knocks.
-    Knock { room: String, knock: String, account: i64, username: String },
+    Knock {
+        room: String,
+        knock: String,
+        account: i64,
+        username: String,
+        /// When the account was created (Unix time); 0 from older servers.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        since: i64,
+    },
     /// Joiner: the host decided.
     KnockResult { room: String, accepted: bool, joined: Option<Box<Joined>> },
     /// Host: a guest joined.
@@ -1383,6 +1424,11 @@ pub struct ReleaseInfo {
     /// Release notes (Markdown, as written on GitHub).
     #[serde(default)]
     pub notes: String,
+    /// The notes in other languages too (language tag → Markdown, `en`
+    /// among them; 0.3.88); `notes` stays the English text. Readers take
+    /// [`notes_in`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub notes_i18n: BTreeMap<String, String>,
     /// This server holds the files, and each asset states its `sha256`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hosted: bool,
@@ -1428,6 +1474,42 @@ pub struct ChangelogEntry {
     pub page: String,
     /// Markdown.
     pub notes: String,
+    /// The notes in other languages too (language tag → Markdown, `en`
+    /// among them; 0.3.88); `notes` stays the English text. Readers take
+    /// [`notes_in`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub notes_i18n: BTreeMap<String, String>,
+}
+
+/// Release notes in the first language of `order` they have (`de` for
+/// `de-AT`), else English: from `i18n` when there is one, else `notes`.
+pub fn notes_in<'a, S: AsRef<str>>(notes: &'a str, i18n: &'a BTreeMap<String, String>, order: &[S]) -> &'a str {
+    match crate::text::pick(i18n, order).1 {
+        "" => notes,
+        t => t,
+    }
+}
+
+/// Most languages one release's notes may have.
+pub const MAX_NOTE_LANGUAGES: usize = 32;
+
+/// Why `i18n` cannot be a release's notes in several languages, or None: a
+/// language tag for each (letters, digits, `-`), at most
+/// [`MAX_NOTE_LANGUAGES`], English among them when there are any.
+pub fn notes_i18n_problem(i18n: &BTreeMap<String, String>) -> Option<String> {
+    if i18n.is_empty() {
+        return None;
+    }
+    if i18n.len() > MAX_NOTE_LANGUAGES {
+        return Some(format!("release notes in at most {MAX_NOTE_LANGUAGES} languages"));
+    }
+    if let Some(bad) = i18n.keys().find(|k| k.is_empty() || k.len() > 16 || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')) {
+        return Some(format!("release notes: {bad:?} is no language tag"));
+    }
+    if i18n.get("en").is_none_or(|t| t.trim().is_empty()) {
+        return Some("release notes in several languages need English (\"en\") among them".into());
+    }
+    None
 }
 
 /// `GET /api/v1/games/{game}/updates?current=<version>` — what a game (or the
@@ -1506,6 +1588,11 @@ pub struct FinaliseRequest {
     /// Markdown.
     #[serde(default)]
     pub notes: String,
+    /// The notes in other languages too (language tag → Markdown, `en`
+    /// among them; 0.3.88); `notes` stays the English text. Readers take
+    /// [`notes_in`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub notes_i18n: BTreeMap<String, String>,
     /// Rules numbers ([`valid_rules_list`]; one string or a list): a room
     /// plays with a release when its number is in the list. The newest
     /// release of every rules number keeps its files.
@@ -1593,6 +1680,7 @@ mod tests {
         assert_eq!(serde_json::from_str::<EventEnvelope>(&s).unwrap().event, e);
         assert!(e.unreadable_before_0_2_1() && !ServerEvent::RoomClosed { room: "r".into() }.unreadable_before_0_2_1());
         let peer = |role| PeerInfo {
+            since: 0,
             account: 1,
             username: "a".into(),
             key: "k".into(),

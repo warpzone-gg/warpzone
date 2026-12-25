@@ -67,6 +67,9 @@ struct Stored {
     name: String,
     #[serde(default)]
     notes: String,
+    /// The notes in several languages (0.3.88), `en` among them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    notes_i18n: BTreeMap<String, String>,
     #[serde(default)]
     prerelease: bool,
     /// RFC 3339, set when finalised.
@@ -168,6 +171,7 @@ fn release_info(public_url: &str, key: &str, version: &str, install: &Install, s
         }
     }
     ReleaseInfo {
+        notes_i18n: s.notes_i18n.clone(),
         version: version.to_string(),
         name: if s.name.is_empty() { version.to_string() } else { s.name.clone() },
         published: s.published.clone(),
@@ -220,6 +224,7 @@ pub fn load(data_dir: &FsPath, public_url: &str, key: &str, install: &Install) -
         .iter()
         .take(HISTORY)
         .map(|(_, v, s)| ChangelogEntry {
+            notes_i18n: s.notes_i18n.clone(),
             version: v.clone(),
             name: if s.name.is_empty() { v.clone() } else { s.name.clone() },
             published: s.published.clone(),
@@ -494,9 +499,7 @@ pub async fn finalise(
         return Err(ApiError::bad("not a version"));
     }
     let install = hosted_install(&state, &key)?;
-    if let Some(problem) = warpzone_protocol::api::release_notes_problem(&req.notes) {
-        return Err(ApiError::bad(problem));
-    }
+    let (notes, notes_i18n) = notes_of(req.notes.clone(), req.notes_i18n.clone())?;
     if !warpzone_protocol::api::valid_rules_list(&req.rules) {
         return Err(ApiError::bad(warpzone_protocol::api::RULES_FORMAT));
     }
@@ -518,7 +521,7 @@ pub async fn finalise(
             return Err(ApiError::bad(format!("no asset matches a platform of the descriptor (uploaded: {})", names.join(", "))));
         }
         s.name = req.name.chars().take(200).collect();
-        s.notes = req.notes.chars().take(MAX_NOTES).collect();
+        (s.notes, s.notes_i18n) = (notes, notes_i18n);
         s.prerelease = is_prerelease;
         s.published = rfc3339(warpzone_protocol::now());
         s.finalised = true;
@@ -578,19 +581,37 @@ pub async fn put_notes(
         return Err(ApiError::bad("not a version"));
     }
     hosted_install(&state, &key)?;
-    if let Some(problem) = warpzone_protocol::api::release_notes_problem(&body) {
-        return Err(ApiError::bad(problem));
-    }
+    // A JSON object of languages is the notes in several of them (0.3.88);
+    // Markdown never parses as one.
+    let (notes, notes_i18n) = match serde_json::from_str::<BTreeMap<String, String>>(body.trim()) {
+        Ok(map) => notes_of(String::new(), map)?,
+        Err(_) => notes_of(body, BTreeMap::new())?,
+    };
     let dir = release_dir(&state.cfg.data_dir, &key, &version);
     {
         let _guard = stored_lock().lock().unwrap_or_else(|e| e.into_inner());
         let mut s = read_stored(&dir).filter(|s| s.finalised).ok_or_else(|| ApiError::not_found(format!("{key} {version} is not published")))?;
-        s.notes = body.chars().take(MAX_NOTES).collect();
+        (s.notes, s.notes_i18n) = (notes, notes_i18n);
         write_stored(&dir, &s)?;
     }
     refresh(&state, &key);
     log::info!("new notes for {key} {version}");
     Ok(Json(serde_json::json!({ "game": key, "version": version, "notes": "updated" })))
+}
+
+/// Checked notes as they are stored: the English text, and every language
+/// when there are several (`notes` may then be left out: it is `en`'s).
+fn notes_of(notes: String, i18n: BTreeMap<String, String>) -> Result<(String, BTreeMap<String, String>), ApiError> {
+    if let Some(problem) = warpzone_protocol::api::notes_i18n_problem(&i18n) {
+        return Err(ApiError::bad(problem));
+    }
+    let notes = i18n.get("en").cloned().unwrap_or(notes);
+    if let Some(problem) = warpzone_protocol::api::release_notes_problem(&notes) {
+        return Err(ApiError::bad(problem));
+    }
+    let cut = |t: &String| t.chars().take(MAX_NOTES).collect::<String>();
+    let i18n = if i18n.len() > 1 { i18n.iter().map(|(k, v)| (k.clone(), cut(v))).collect() } else { BTreeMap::new() };
+    Ok((cut(&notes), i18n))
 }
 
 /// The id a descriptor or its art may be stored under.

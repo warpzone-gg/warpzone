@@ -90,7 +90,13 @@ Players report mods, usernames or replays (`POST /api/v1/reports`, reasons:
 `copyright`, `malware`, `broken`, `inappropriate`, `spam`, `impersonation`,
 `other`). They appear in the queue; act, then `wz close-report <id>`.
 Offensive or impersonating usernames: `wz rename-user <old> <new>`; replays show the
-new name at once, because names come from the account.
+new name at once, because names come from the account. The player may then
+choose another name at once, but never the one taken away (it stays reserved
+90 days). Players change their own name at most once every 30 days
+(2026-12-24); `wz names <name>` shows an account's name now and every name it
+had, with when it changed and whether a moderator did it — found by the
+current name or a former one, so a report about an old name still leads to the
+account.
 
 ## Replays
 

@@ -102,7 +102,13 @@ wz publish @launcher 0.3.1 --prerelease launcher.tar.gz launcher.apk
 it, together with each achievement's relative `icon` that is a file next to
 the descriptor (`icon = "achievements/first.png"` →
 `packaging/warpzone/achievements/first.png`; PNG or JPEG, up to 512 KiB);
-`--art` a JPEG for the website, `--name` a display name. Each asset goes up as
+`--art` a JPEG for the website, `--name` a display name.
+`--notes` (0.3.88) takes the player-facing notes as a Markdown file (English),
+or in several languages as a JSON file `{"en": "…", "de": "…"}` — or one with
+an entry per version, `{"1.2.0": {"en": "…", "de": "…"}, …}`, from which the
+published version's is taken — or a folder of `<language>.md` files. `en` is
+required; the website, the launchers and `/updates?lang=` show the reader's
+language, else English. `wz notes <game> <version> <FILE>` takes the same. Each asset goes up as
 a stream, up to 1 GiB, with its hash; then the release goes live and is read back.
 Any difference is an error and a non-zero exit. A published version never
 changes: publishing it again fails. The command says when the version is not what
@@ -168,6 +174,7 @@ wz note <game> <name> <version> looks fine, 3 levels, original art
 wz close-report 12
 wz feedback [game]          # newest crash, problem and idea reports
 wz rename-user BadName Player123
+wz names OldName            # an account's name now and the names it had
 ```
 
 ## Feedback

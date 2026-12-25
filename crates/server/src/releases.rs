@@ -39,6 +39,7 @@ fn fetch(install: &Install) -> Result<(Option<ReleaseInfo>, Vec<ChangelogEntry>)
         .filter(usable)
         .filter(|r| install.prerelease || !r["prerelease"].as_bool().unwrap_or(false))
         .map(|r| ChangelogEntry {
+            notes_i18n: Default::default(),
             version: r["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string(),
             name: r["name"].as_str().unwrap_or("").to_string(),
             published: r["published_at"].as_str().unwrap_or("").to_string(),
@@ -61,6 +62,7 @@ fn fetch(install: &Install) -> Result<(Option<ReleaseInfo>, Vec<ChangelogEntry>)
     let checksums = install.checksums.as_ref().and_then(|c| assets.iter().find(|(n, _, _)| glob_match(c, n))).map(|(_, u, _)| u.to_string());
     Ok((
         Some(ReleaseInfo {
+            notes_i18n: Default::default(),
             notes: r["body"].as_str().unwrap_or("").chars().take(20_000).collect(),
             version: r["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string(),
             name: r["name"].as_str().unwrap_or("").to_string(),

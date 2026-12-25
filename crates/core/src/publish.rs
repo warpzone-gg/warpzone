@@ -19,6 +19,9 @@ pub struct Release {
     pub name: String,
     /// Markdown.
     pub notes: String,
+    /// The notes in several languages (tag → Markdown, `en` among them); `notes`
+    /// is then its English text. [`read_notes`] fills both.
+    pub notes_i18n: std::collections::BTreeMap<String, String>,
     /// Rules numbers (`warpzone_protocol::api::valid_rules_list`).
     pub rules: Vec<String>,
     /// Sent first, so the first release of a game can bring its descriptor.
@@ -100,6 +103,9 @@ pub fn publish(
     if let Some(problem) = warpzone_protocol::api::release_notes_problem(&release.notes) {
         return Err(Error::Other(format!("--notes: {problem}")));
     }
+    if let Some(problem) = warpzone_protocol::api::notes_i18n_problem(&release.notes_i18n) {
+        return Err(Error::Other(format!("--notes: {problem}")));
+    }
     let mut files = Vec::new();
     for path in assets {
         let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| Error::Other(format!("{}: not a file name", path.display())))?;
@@ -156,7 +162,7 @@ pub fn publish(
     }
 
     let url = format!("{}/publish/{g}/{v}/finalise", p.base);
-    let body = FinaliseRequest { prerelease: release.prerelease, name: release.name.clone(), notes: release.notes.clone(), rules: release.rules.clone() };
+    let body = FinaliseRequest { notes_i18n: release.notes_i18n.clone(), prerelease: release.prerelease, name: release.name.clone(), notes: release.notes.clone(), rules: release.rules.clone() };
     let resp = p
         .agent
         .post(&url)
@@ -298,8 +304,56 @@ pub fn pin(server: &str, token: &str, game: &str, version: &str, pinned: bool) -
     serde_json::from_slice(&p.answer("pin", resp)?).map_err(|e| Error::Other(format!("pin: {e}")))
 }
 
-pub fn set_notes(server: &str, token: &str, game: &str, version: &str, notes: &str) -> Result<()> {
+/// Read release notes for `version` from `path` (0.3.88): a Markdown file (one
+/// language, English); a JSON file, either `{"en": "…", "de": "…"}` or the
+/// same per version, `{"1.2.0": {"en": "…", …}, …}`; or a folder of
+/// `<language>.md` files (`en.md`, `de.md`, …). Gives the English text and,
+/// when there are several languages, all of them.
+pub fn read_notes(path: &Path, version: &str) -> Result<(String, std::collections::BTreeMap<String, String>)> {
+    use std::collections::BTreeMap;
+    let err = |e: &dyn std::fmt::Display| Error::Other(format!("{}: {e}", path.display()));
+    let map: BTreeMap<String, String> = if path.is_dir() {
+        let mut m = BTreeMap::new();
+        for e in std::fs::read_dir(path).map_err(|e| err(&e))?.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) == Some("md")
+                && let Some(lang) = p.file_stem().and_then(|s| s.to_str())
+            {
+                m.insert(lang.to_string(), std::fs::read_to_string(&p).map_err(|e| err(&e))?);
+            }
+        }
+        if m.is_empty() {
+            return Err(err(&"no <language>.md files in this folder"));
+        }
+        m
+    } else {
+        let text = std::fs::read_to_string(path).map_err(|e| err(&e))?;
+        if path.extension().and_then(|x| x.to_str()) != Some("json") {
+            return Ok((text, BTreeMap::new()));
+        }
+        let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| err(&e))?;
+        let langs = match v.get(version) {
+            Some(per_version) => per_version.clone(),
+            None if v.as_object().is_some_and(|o| o.values().all(|x| x.is_string())) => v,
+            None => return Err(err(&format!("no notes for {version} in it"))),
+        };
+        serde_json::from_value(langs).map_err(|_| err(&"expected {\"en\": \"…\", \"de\": \"…\"} (per version or not)"))?
+    };
+    if let Some(problem) = warpzone_protocol::api::notes_i18n_problem(&map) {
+        return Err(err(&problem));
+    }
+    let en = map["en"].clone();
+    // English alone is no translation: plain notes, as before.
+    Ok(if map.len() == 1 { (en, BTreeMap::new()) } else { (en, map) })
+}
+
+/// Replace the notes of a published release; with `i18n` (several
+/// languages, `en` among them) they are sent as that map.
+pub fn set_notes(server: &str, token: &str, game: &str, version: &str, notes: &str, i18n: &std::collections::BTreeMap<String, String>) -> Result<()> {
     if let Some(problem) = warpzone_protocol::api::release_notes_problem(notes) {
+        return Err(Error::Other(problem));
+    }
+    if let Some(problem) = warpzone_protocol::api::notes_i18n_problem(i18n) {
         return Err(Error::Other(problem));
     }
     let config = crate::http_config()
@@ -309,6 +363,8 @@ pub fn set_notes(server: &str, token: &str, game: &str, version: &str, notes: &s
         .build();
     let base = format!("{}{}", server.trim_end_matches('/'), warpzone_protocol::API_PREFIX);
     let p = Publisher { agent: config.into(), base, token };
-    p.put("notes", &format!("/publish/{}/{}/notes", segment(game), segment(version)), notes.as_bytes())?;
+    // A JSON map is the notes in several languages; Markdown is never one.
+    let body = if i18n.is_empty() { notes.as_bytes().to_vec() } else { serde_json::to_vec(i18n).map_err(|e| Error::Other(e.to_string()))? };
+    p.put("notes", &format!("/publish/{}/{}/notes", segment(game), segment(version)), &body)?;
     Ok(())
 }

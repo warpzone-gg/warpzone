@@ -127,11 +127,15 @@ pub enum Event {
         knock: String,
         account: i64,
         username: String,
+        /// When the account was created (Unix time); 0: not known (LAN, older servers).
+        since: i64,
     },
     PeerJoined {
         peer: PeerId,
         account: i64,
         username: String,
+        /// When the account was created (Unix time); 0: not known.
+        since: i64,
     },
     PeerConnected {
         peer: PeerId,
@@ -1089,7 +1093,7 @@ impl Client {
                 self.events.push_back(Event::SpectatorJoined { peer: id, account: p.account, username });
             } else {
                 room.watching.remove(&p.account);
-                self.events.push_back(Event::PeerJoined { peer: id, account: p.account, username });
+                self.events.push_back(Event::PeerJoined { peer: id, account: p.account, username, since: p.since });
             }
         }
     }
@@ -1150,8 +1154,8 @@ impl Client {
             return;
         }
         match e {
-            ServerEvent::Knock { room, knock, account, username } if in_room(&room, &self.room) => {
-                self.events.push_back(Event::Knock { knock, account, username });
+            ServerEvent::Knock { room, knock, account, username, since } if in_room(&room, &self.room) => {
+                self.events.push_back(Event::Knock { knock, account, username, since });
             }
             ServerEvent::KnockResult { room, accepted, joined } => {
                 if accepted && let Some(j) = joined {

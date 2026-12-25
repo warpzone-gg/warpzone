@@ -331,15 +331,27 @@ async fn release_list(State(s): State<AppState>, Path(id): Path<String>) -> ApiR
     Ok(Json(hosted::list(&s.cfg.data_dir, &key)))
 }
 
-async fn changelog(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Vec<ChangelogEntry>> {
+/// `?lang=` (0.3.88): `notes` in that language where a release has it,
+/// English otherwise; `notes_i18n` comes beside it either way.
+fn localize_notes(e: &mut ChangelogEntry, lang: Option<&str>) {
+    if let Some(l) = lang {
+        e.notes = warpzone_protocol::api::notes_in(&e.notes, &e.notes_i18n, &[l]).to_string();
+    }
+}
+
+async fn changelog(State(s): State<AppState>, Path(id): Path<String>, Query(q): Query<LangQuery>) -> ApiResult<Vec<ChangelogEntry>> {
     let key = release_key(&s, &id)?;
-    Ok(Json(s.changelogs.read().unwrap().get(&key).cloned().unwrap_or_default()))
+    let mut list = s.changelogs.read().unwrap().get(&key).cloned().unwrap_or_default();
+    list.iter_mut().for_each(|e| localize_notes(e, q.lang.as_deref()));
+    Ok(Json(list))
 }
 
 #[derive(serde::Deserialize)]
 struct UpdatesQuery {
     #[serde(default)]
     current: String,
+    #[serde(default)]
+    lang: Option<String>,
 }
 
 async fn updates(State(s): State<AppState>, Path(id): Path<String>, Query(q): Query<UpdatesQuery>) -> ApiResult<UpdateInfo> {
@@ -349,6 +361,10 @@ async fn updates(State(s): State<AppState>, Path(id): Path<String>, Query(q): Qu
     }
     let mut u = releases::updates(&s, &key, q.current.trim_start_matches('v'));
     u.latest = u.latest.map(|r| access::localize_release(&s, r));
+    u.changes.iter_mut().for_each(|e| localize_notes(e, q.lang.as_deref()));
+    if let (Some(l), Some(r)) = (q.lang.as_deref(), u.latest.as_mut()) {
+        r.notes = warpzone_protocol::api::notes_in(&r.notes, &r.notes_i18n, &[l]).to_string();
+    }
     Ok(Json(u))
 }
 
@@ -472,6 +488,7 @@ pub fn router(state: AppState) -> Router {
         .route("/moderation/notes", post(modstore::add_note))
         .route("/moderation/reports/{id}/close", post(modstore::close_report))
         .route("/moderation/accounts/{username}/rename", post(accounts::force_rename))
+        .route("/moderation/accounts/{username}/names", get(accounts::former_names))
         .route("/sync/{game}", get(sync::get_state))
         .route("/sync/{game}/kv", post(sync::post_kv).layer(DefaultBodyLimit::max(4 * 1024 * 1024)))
         // Blob uploads stream to disk; sync::put_blob enforces `[sync] blob_max_mb`.

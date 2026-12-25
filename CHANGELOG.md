@@ -3,6 +3,40 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.88
+
+- You can change your name once every 30 days (launcher settings). Your
+  ratings, achievements, friends, replays and saves stay with you, and your
+  old name stays reserved for you for 90 days so nobody else takes it over.
+- Room lists show since when each player's account exists ("Kim (since
+  2026-12)"), so you see with whom you play.
+- Each game's card on the start page links to the game's own project page
+  when it has one.
+- Release notes in your language: games can publish their "What's new" in
+  several languages, and the website and the launcher (desktop and Android)
+  show the one in your language, else English.
+
+### Under the hood
+
+- Names: `POST /accounts/me/rename` once every 30 days (`409` `rename_wait`
+  with the date; another spelling of the same name is free; was 5 a day);
+  former names in `former_names`, reserved 90 days for their account (it may
+  take them back, not after a moderator's rename; a moderator's rename lets the
+  player choose a name at once). `GET /accounts/me` has `next_rename`.
+  Moderators: `GET /moderation/accounts/{name}/names` (by the current or a
+  former name), `wz names <name>`.
+- Account age: `RoomInfo.since` (name → account creation time for members and
+  local players), `PeerInfo.since`, `since` in the `knock` event; core
+  `Event::Knock`/`PeerJoined` and the C API's `WZ_EVENT_KNOCK` /
+  `WZ_EVENT_PEER_JOINED` carry it (0 when not known: LAN, older servers).
+- Release notes per language: `notes_i18n` (tag → Markdown, `en` required,
+  at most 32) beside `notes` in `FinaliseRequest`, `ReleaseInfo`,
+  `ChangelogEntry` and the stored `release.json`; `?lang=` on `changelog` and
+  `updates` resolves `notes`; `PUT …/notes` takes a JSON map too.
+  `wz publish --notes` / `wz notes` read Markdown, a JSON file (per version or
+  not) or a folder of `<lang>.md` (`publish::read_notes`);
+  `warpzone_protocol::api::notes_in` picks for readers.
+
 ## 0.3.87
 
 - Game pages can be fully in your language: games can now give their

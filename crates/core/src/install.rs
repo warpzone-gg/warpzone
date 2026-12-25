@@ -391,6 +391,7 @@ fn release_from_github(v: &serde_json::Value, inst: &warpzone_protocol::descript
         })
         .collect();
     ReleaseInfo {
+        notes_i18n: Default::default(),
         version: version.to_string(),
         name: v["name"].as_str().unwrap_or(version).to_string(),
         published: v["published_at"].as_str().unwrap_or("").to_string(),
@@ -619,6 +620,7 @@ mod tests {
         let api = Api::new("http://127.0.0.1:9", Arc::new(crate::identity::Identity::generate()));
         let mut asset = AssetInfo { name: "w.tar.gz".into(), url: "u".into(), size: 1, sha256: Some("ab".repeat(32)) };
         let mut r = ReleaseInfo {
+            notes_i18n: Default::default(),
             version: "1".into(),
             name: "".into(),
             published: "".into(),
@@ -675,6 +677,7 @@ mod tests {
         let mut assets = BTreeMap::new();
         assets.insert("linux".to_string(), AssetInfo { name: "x.tar.gz".into(), url: "u".into(), size: 1, sha256: None });
         let r = ReleaseInfo {
+            notes_i18n: Default::default(),
             version: "1".into(),
             name: "".into(),
             published: "".into(),

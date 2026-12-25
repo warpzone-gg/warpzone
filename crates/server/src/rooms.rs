@@ -26,6 +26,8 @@ const KNOCK_TTL: Duration = Duration::from_secs(300);
 pub struct Member {
     pub account: i64,
     pub username: String,
+    /// When the account was created.
+    pub since: i64,
     pub key: String,
     pub candidates: Vec<String>,
     /// Relay channel to the host (guests only).
@@ -38,6 +40,7 @@ pub struct Member {
 pub struct Knock {
     account: i64,
     username: String,
+    since: i64,
     key: String,
     candidates: Vec<String>,
     local_players: Vec<crate::accounts::LocalMember>,
@@ -111,6 +114,11 @@ impl Room {
             max_spectators: self.max_spectators,
             spectator_count: self.watchers.len() as u32,
             local_players: self.members.values().flat_map(|m| m.local_players.iter().map(|p| p.username.clone())).collect(),
+            since: self
+                .members
+                .values()
+                .flat_map(|m| std::iter::once((m.username.clone(), m.since)).chain(m.local_players.iter().map(|p| (p.username.clone(), p.since))))
+                .collect(),
         }
     }
 
@@ -142,6 +150,7 @@ impl Room {
         PeerInfo {
             account: h.account,
             username: h.username.clone(),
+            since: h.since,
             key: h.key.clone(),
             role: Role::Host,
             candidates: h.candidates.clone(),
@@ -155,6 +164,7 @@ impl Room {
         PeerInfo {
             account: guest.account,
             username: guest.username.clone(),
+            since: guest.since,
             key: guest.key.clone(),
             role,
             candidates: guest.candidates.clone(),
@@ -271,7 +281,7 @@ impl Rooms {
     }
 
     /// Add a guest; tells the host. Returns what the guest needs.
-    pub fn add_member(&mut self, srv: &Srv, room_id: &str, account: i64, username: String, key: String, candidates: Vec<String>) -> Joined {
+    pub fn add_member(&mut self, srv: &Srv, room_id: &str, account: i64, username: String, since: i64, key: String, candidates: Vec<String>) -> Joined {
         let room = self.by_id.get_mut(room_id).expect("room exists");
         // A spectator may take a free seat: the same account, a new connection.
         for old in [room.members.remove(&account), room.watchers.remove(&account)].into_iter().flatten() {
@@ -280,14 +290,14 @@ impl Rooms {
             }
         }
         let relay = srv.relay.open(room_id);
-        let m = Member { account, username, key, candidates, relay: Some(relay), joined: Instant::now(), local_players: Vec::new() };
+        let m = Member { account, username, since, key, candidates, relay: Some(relay), joined: Instant::now(), local_players: Vec::new() };
         srv.events.push(&principal_account(room.host), ServerEvent::PeerJoined { room: room_id.into(), peer: Room::guest_peer(&m, Role::Guest) });
         room.members.insert(account, m);
         room.joined_as_guest(srv, account)
     }
 
     /// Add a spectator; tells the host. Returns what the spectator needs.
-    pub fn add_watcher(&mut self, srv: &Srv, room_id: &str, account: i64, username: String, key: String, candidates: Vec<String>) -> Joined {
+    pub fn add_watcher(&mut self, srv: &Srv, room_id: &str, account: i64, username: String, since: i64, key: String, candidates: Vec<String>) -> Joined {
         let room = self.by_id.get_mut(room_id).expect("room exists");
         if let Some(old) = room.watchers.remove(&account)
             && let Some((ch, _)) = old.relay
@@ -295,7 +305,7 @@ impl Rooms {
             srv.relay.close(ch);
         }
         let relay = srv.relay.open(room_id);
-        let m = Member { account, username, key, candidates, relay: Some(relay), joined: Instant::now(), local_players: Vec::new() };
+        let m = Member { account, username, since, key, candidates, relay: Some(relay), joined: Instant::now(), local_players: Vec::new() };
         srv.events.push(&principal_account(room.host), ServerEvent::PeerJoined { room: room_id.into(), peer: Room::guest_peer(&m, Role::Spectator) });
         room.watchers.insert(account, m);
         room.joined_as_spectator(srv, account)
@@ -477,7 +487,7 @@ pub async fn create(State(state): State<AppState>, auth: Auth, Json(req): Json<C
         lockfile: req.lockfile,
         staged: req.staged,
         ranked: false,
-        host: Member { account: acc.id, username: acc.username.clone(), key: auth.key.clone(), candidates, relay: None, joined: Instant::now(), local_players },
+        host: Member { account: acc.id, username: acc.username.clone(), since: acc.created, key: auth.key.clone(), candidates, relay: None, joined: Instant::now(), local_players },
         spectators: req.spectators,
         spectator_delay_s: req.spectator_delay_s,
         max_spectators: req.max_spectators.unwrap_or(DEFAULT_MAX_SPECTATORS),
@@ -709,7 +719,7 @@ fn do_join(state: &AppState, auth: &Auth, room_id: &str, req: &JoinRequest) -> R
         if !room.watchers.contains_key(&acc.id) && room.watchers.len() as u32 >= room.max_spectators {
             return Err(ApiError::conflict("this room has all the spectators it allows"));
         }
-        return Ok(JoinResponse::Joined(rooms.add_watcher(state, room_id, acc.id, acc.username, auth.key.clone(), candidates)));
+        return Ok(JoinResponse::Joined(rooms.add_watcher(state, room_id, acc.id, acc.username, acc.created, auth.key.clone(), candidates)));
     }
     if room.visibility == Visibility::Unlisted && !(code_ok || invite_ok || approved) {
         return Err(ApiError::not_found("no such room"));
@@ -737,13 +747,13 @@ fn do_join(state: &AppState, auth: &Auth, room_id: &str, req: &JoinRequest) -> R
         let knock = hex::encode(rand::random::<[u8; 8]>());
         state.events.push(
             &principal_account(room.host),
-            ServerEvent::Knock { room: room.id.clone(), knock: knock.clone(), account: acc.id, username: acc.username.clone() },
+            ServerEvent::Knock { room: room.id.clone(), knock: knock.clone(), account: acc.id, username: acc.username.clone(), since: acc.created },
         );
         room.knocks
-            .insert(knock.clone(), Knock { account: acc.id, username: acc.username, key: auth.key.clone(), candidates, local_players, at: Instant::now() });
+            .insert(knock.clone(), Knock { account: acc.id, username: acc.username, since: acc.created, key: auth.key.clone(), candidates, local_players, at: Instant::now() });
         return Ok(JoinResponse::Knocking { room: room.info(), knock });
     }
-    let joined = rooms.add_member(state, room_id, acc.id, acc.username, auth.key.clone(), candidates);
+    let joined = rooms.add_member(state, room_id, acc.id, acc.username, acc.created, auth.key.clone(), candidates);
     rooms.set_local_players(room_id, acc.id, local_players);
     Ok(JoinResponse::Joined(joined))
 }
@@ -796,7 +806,7 @@ pub async fn decide_knock(
         return Ok(Json(serde_json::json!({ "accepted": false })));
     }
     room.approved.insert(k.account);
-    let joined = rooms.add_member(&state, &id, k.account, k.username, k.key, k.candidates);
+    let joined = rooms.add_member(&state, &id, k.account, k.username, k.since, k.key, k.candidates);
     rooms.set_local_players(&id, k.account, k.local_players);
     state.events.push(&principal_account(k.account), ServerEvent::KnockResult { room: id.clone(), accepted: true, joined: Some(Box::new(joined)) });
     Ok(Json(serde_json::json!({ "accepted": true })))

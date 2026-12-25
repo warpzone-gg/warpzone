@@ -4205,7 +4205,7 @@ impl App {
                             }
                             ui.label(RichText::new(crate::tr::date_time(&e.published)).color(MUTED).size(13.0));
                         });
-                        release_notes(ui, &e.notes, 16);
+                        release_notes(ui, warpzone_protocol::api::notes_in(&e.notes, &e.notes_i18n, &crate::tr::order()), 16);
                     });
                     ui.add_space(4.0);
                 }
@@ -4495,6 +4495,19 @@ impl App {
                                     .color(MUTED)
                                     .size(13.0),
                             );
+                            // Who plays there, and since when their accounts exist (2026-12-24).
+                            if !r.since.is_empty() {
+                                let who: Vec<String> = r
+                                    .members
+                                    .iter()
+                                    .chain(&r.local_players)
+                                    .map(|m| match r.since.get(m) {
+                                        Some(&t) if t > 0 => tr!("lc-room-member-since", name = m.as_str(), month = crate::tr::month(t)),
+                                        _ => m.clone(),
+                                    })
+                                    .collect();
+                                ui.label(RichText::new(who.join(", ")).color(MUTED).size(13.0));
+                            }
                             // Rooms of other servers (federation): where it is hosted.
                             if let Some(server) = r.server.as_deref().and_then(warpzone_core::federation::authority) {
                                 ui.label(RichText::new(tr!("lc-room-on-server", server = server)).color(MUTED).size(13.0));
@@ -5864,6 +5877,7 @@ mod tests {
 
     fn room(spectators: Spectators) -> RoomInfo {
         RoomInfo {
+            since: Default::default(),
             id: "r".into(),
             game: "g".into(),
             game_version: "1".into(),

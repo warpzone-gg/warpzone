@@ -214,6 +214,7 @@ lc-rooms-empty = Momentan keine öffentlichen Räume. Hoste einen über die Seit
 lc-room-details = { $game } · { $players }/{ $max } Spieler · v{ $version }
 lc-room-on-server = auf { $server }
 lc-room-on-lan = in diesem Netzwerk (ohne Server)
+lc-room-member-since = { $name } (seit { $month })
 lc-skill-beginners = Anfänger
 lc-skill-mixed = gemischtes Können
 lc-skill-experienced = erfahren

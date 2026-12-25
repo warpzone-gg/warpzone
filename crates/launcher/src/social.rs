@@ -765,6 +765,7 @@ mod tests {
 
     fn room(host: &str, members: &[&str]) -> RoomInfo {
         RoomInfo {
+            since: Default::default(),
             id: "r1".into(),
             game: "g".into(),
             game_version: "1".into(),

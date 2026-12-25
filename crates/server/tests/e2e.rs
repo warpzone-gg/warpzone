@@ -322,11 +322,32 @@ fn accounts_and_privacy() {
     assert_eq!(api.rename("Alicia").unwrap().username, "Alicia");
     assert!(api.profile("alice").is_err());
     assert_eq!(dev2.login().unwrap().account.unwrap().username, "Alicia");
-    assert_eq!(dev2.rename("alicia2").unwrap().username, "alicia2");
-    for n in ["Al3", "Al4", "Al5"] {
-        api.rename(n).unwrap();
+    // Once every 30 days; another spelling of the same name is free.
+    assert_eq!(dev2.rename("ALICIA").unwrap().username, "ALICIA");
+    match dev2.rename("alicia2") {
+        Err(warpzone_core::Error::Api { status: 409, message, .. }) => assert!(message.contains("30 days"), "{message}"),
+        r => panic!("a second name within 30 days: {r:?}"),
     }
-    assert!(matches!(api.rename("Al6"), Err(warpzone_core::Error::Api { status: 429, .. })), "5 a day");
+    let me = Http::of(&api).get("/accounts/me").1;
+    assert!(me["next_rename"].as_i64().unwrap() > p.created + 29 * 86_400, "{me}");
+    // The old name stays reserved: nobody else takes it over.
+    let third = Api::new(&s.url, Arc::new(Identity::generate()));
+    assert!(matches!(third.register("alice"), Err(warpzone_core::Error::Api { status: 409, .. })), "reserved");
+    assert_eq!(third.register("Carol").unwrap().username, "Carol");
+    // A moderator's rename: the player may choose another at once, not that one.
+    let moderator = Http::of(&Api::new(&s.url, s.moderator.clone()));
+    assert_eq!(Http::of(&third).get("/moderation/accounts/alice/names").0, 403);
+    assert_eq!(moderator.post("/moderation/accounts/alicia/rename", serde_json::json!({ "username": "Al4" })).0, 200);
+    let (code, h) = moderator.get("/moderation/accounts/alice/names");
+    assert_eq!(code, 200, "found by a former name: {h}");
+    assert_eq!(h["username"], "Al4");
+    assert_eq!(h["former"][0]["username"], "ALICIA");
+    assert_eq!(h["former"][0]["by_moderator"], true);
+    assert_eq!(h["former"][1]["username"], "Alice");
+    assert_eq!(h["former"][1]["by_moderator"], false);
+    assert!(matches!(api.rename("Alicia"), Err(warpzone_core::Error::Api { status: 409, .. })), "not back to what a moderator took");
+    assert_eq!(api.rename("Alice").unwrap().username, "Alice", "its own reserved name");
+    assert!(matches!(api.rename("Al6"), Err(warpzone_core::Error::Api { status: 409, .. })), "30 days again");
     // A device leaves a shared account; the last one cannot (it deletes instead).
     assert_eq!(api.keys().unwrap().len(), 2);
     dev2.remove_key(&dev2.identity().public_hex()).unwrap();
@@ -336,8 +357,10 @@ fn accounts_and_privacy() {
     // Deleting the account kills its link codes: no 500 for a late link.
     let code = api.link_code().unwrap().code;
     let deleted: serde_json::Value = api.delete_account().unwrap();
-    assert_eq!(deleted["deleted"], "Al5");
-    assert!(api.profile("al5").is_err());
+    assert_eq!(deleted["deleted"], "Alice");
+    // Its names go with it.
+    assert_eq!(moderator.get("/moderation/accounts/alice/names").0, 404);
+    assert!(api.profile("alice").is_err());
     assert!(matches!(dev2.link(&code), Err(warpzone_core::Error::Api { status: 404, .. })), "code of a deleted account");
 }
 
@@ -969,6 +992,7 @@ fn friends_only_rooms() {
     let created = host.host(body.clone());
     let id = created["room"]["id"].as_str().unwrap().to_string();
     assert_eq!(created["room"]["visibility"], "friends");
+    assert!(created["room"]["since"]["Hostess"].as_i64().unwrap() > 1_700_000_000, "the account's age: {created}");
     assert!(created["code"].is_null(), "friends join without a code: {created}");
     assert!(created.get("link").is_none(), "and it is not for other servers: {created}");
     let secret = created["invite"].as_str().unwrap().rsplit('#').next().unwrap().to_string();
@@ -1001,6 +1025,8 @@ fn friends_only_rooms() {
     let (code, joined) = friend.post(&format!("/rooms/{id}/join"), serde_json::json!({}));
     assert_eq!((code, joined["status"].as_str()), (200, Some("joined")), "friends need no code: {joined}");
     assert_eq!(joined["room"]["players"], 2);
+    assert!(joined["room"]["since"]["Friend"].as_i64().unwrap() > 0, "{joined}");
+    assert!(joined["peers"][0]["since"].as_i64().unwrap() > 0, "the host's age: {joined}");
 
     // Approval works as ever, for friends.
     let r2 = host.host(serde_json::json!({ "game": "demo", "game_version": "1", "max_players": 4, "visibility": "friends", "entry": "approve" }));

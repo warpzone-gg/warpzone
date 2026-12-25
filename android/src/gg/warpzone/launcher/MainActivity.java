@@ -802,7 +802,7 @@ public class MainActivity extends Activity {
             int at = sb.length();
             sb.append("Warpzone ").append(e.optString("version"));
             sb.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), at, sb.length(), 0);
-            sb.append("\n").append(Util.rich(e.optString("notes")));
+            sb.append("\n").append(Util.rich(Game.text(e, "notes")));
         }
         new android.app.AlertDialog.Builder(this).setTitle(Tr.t("What's new")).setMessage(sb)
                 .setPositiveButton(Tr.t("Update"), (d, w) -> updateLauncher()).setNegativeButton(Tr.t("Later"), null).show();
@@ -2031,7 +2031,7 @@ public class MainActivity extends Activity {
                 top.addView(Ui.text(title, 15, Ui.TEXT), Ui.weight(1));
                 top.addView(Ui.text(Util.dateTime(e.optString("published")), 12, Ui.DIM), Ui.wrap());
                 c.addView(top, Ui.fill());
-                CharSequence notes = Util.rich(e.optString("notes"));
+                CharSequence notes = Util.rich(Game.text(e, "notes"));
                 if (notes.length() > 900) notes = new android.text.SpannableStringBuilder(notes.subSequence(0, 900)).append("…");
                 if (notes.length() > 0) {
                     TextView n = Ui.text("", 13, Ui.MUTED);

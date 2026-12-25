@@ -234,6 +234,7 @@ fn a_game_goes_from_publish_to_installed() {
         descriptor: Some(descriptor(work.path(), GAME)),
         art: None,
         rules: vec!["s2".into(), "w".into()],
+        notes_i18n: Default::default(),
     };
     let files = build(work.path(), "0.0.1");
     let done = publish::publish(&s.url, TOKEN, "demo", "0.0.1", &rel, &files, &mut |_| {}).unwrap();
@@ -515,13 +516,45 @@ fn notes_must_be_for_players_and_can_be_replaced() {
     let e = publish::publish(&s.url, TOKEN, "demo", "0.0.2", &link, &build(work.path(), "0.0.2"), &mut |_| {}).unwrap_err();
     assert!(e.to_string().contains("comparison link"), "{e}");
     // The notes of a published version can be rewritten; the server refuses a bare link there too.
-    assert!(publish::set_notes(&s.url, TOKEN, "demo", "0.0.1", "see https://example.org").is_err());
+    let none = std::collections::BTreeMap::new();
+    assert!(publish::set_notes(&s.url, TOKEN, "demo", "0.0.1", "see https://example.org", &none).is_err());
     let better = "New in this version: rooms show who is ready, and hosts can start once everybody is.";
-    publish::set_notes(&s.url, TOKEN, "demo", "0.0.1", better).unwrap();
+    publish::set_notes(&s.url, TOKEN, "demo", "0.0.1", better, &none).unwrap();
     let log: Vec<ChangelogEntry> = json(get(&s, "/api/v1/games/demo/changelog", ""));
     assert_eq!(log[0].notes, better);
     assert_eq!(send(&s, request("PUT", "/api/v1/publish/demo/0.0.1/notes", Some("wrong-token-of-the-same-sort-x"), "", better.as_bytes())).0, 401);
     assert_eq!(send(&s, request("PUT", "/api/v1/publish/demo/9.9.9/notes", Some(TOKEN), "", better.as_bytes())).0, 404);
+
+    // Notes in several languages (0.3.88): a JSON file per version, a folder of <lang>.md.
+    let de = "Neu in dieser Version: Räume zeigen, wer bereit ist, und der Host kann starten, sobald alle es sind.";
+    let file = work.path().join("whats-new.json");
+    std::fs::write(&file, serde_json::json!({ "0.0.2": { "en": better, "de": de }, "0.0.1": { "en": "old" } }).to_string()).unwrap();
+    let (en, i18n) = publish::read_notes(&file, "0.0.2").unwrap();
+    assert_eq!((en.as_str(), i18n.len()), (better, 2));
+    assert_eq!(publish::read_notes(&file, "0.0.1").unwrap().1.len(), 0, "English alone is plain notes");
+    assert!(publish::read_notes(&file, "0.0.9").is_err());
+    let folder = work.path().join("notes");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("de.md"), de).unwrap();
+    assert!(publish::read_notes(&folder, "0.0.2").is_err(), "English is needed");
+    std::fs::write(folder.join("en.md"), better).unwrap();
+    assert_eq!(publish::read_notes(&folder, "0.0.2").unwrap(), (en.clone(), i18n.clone()));
+    let rel = Release { notes: en, notes_i18n: i18n.clone(), ..Default::default() };
+    publish::publish(&s.url, TOKEN, "demo", "0.0.2", &rel, &build(work.path(), "0.0.2"), &mut |_| {}).unwrap();
+    let log: Vec<ChangelogEntry> = json(get(&s, "/api/v1/games/demo/changelog", ""));
+    assert_eq!((log[0].notes.as_str(), log[0].notes_i18n.get("de").map(String::as_str)), (better, Some(de)));
+    let log: Vec<ChangelogEntry> = json(get(&s, "/api/v1/games/demo/changelog?lang=de-AT", ""));
+    assert_eq!(log[0].notes, de, "?lang= picks the language");
+    assert_eq!(log[1].notes, better, "English where a release has no other");
+    let u: serde_json::Value = json(get(&s, "/api/v1/games/demo/updates?current=0.0.1&lang=de", ""));
+    assert_eq!(u["changes"][0]["notes"], de);
+    assert_eq!(warpzone_protocol::api::notes_in(&log[0].notes, &log[0].notes_i18n, &["fr", "de"]), de);
+    // Replaced as a map, too.
+    let fr = std::collections::BTreeMap::from([("en".to_string(), better.to_string()), ("fr".to_string(), "Nouveau : les salons montrent qui est prêt.".to_string())]);
+    publish::set_notes(&s.url, TOKEN, "demo", "0.0.2", better, &fr).unwrap();
+    let log: Vec<ChangelogEntry> = json(get(&s, "/api/v1/games/demo/changelog?lang=fr", ""));
+    assert!(log[0].notes.starts_with("Nouveau"), "{:?}", log[0]);
+    assert!(publish::set_notes(&s.url, TOKEN, "demo", "0.0.2", better, &std::collections::BTreeMap::from([("de".to_string(), de.to_string())])).is_err());
 }
 
 #[test]

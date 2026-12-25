@@ -160,6 +160,7 @@ impl Client {
         let secret = hex::encode(rand::random::<[u8; 12]>());
         let label = req.preset.clone().unwrap_or_else(|| self.cfg.game.clone());
         let room = RoomInfo {
+            since: Default::default(),
             id: id.clone(),
             game: req.game.clone(),
             game_version: req.game_version.clone(),
@@ -499,7 +500,7 @@ impl Client {
                 let id = hex::encode(rand::random::<[u8; 6]>());
                 h.knocks.insert(id.clone(), (c.clone(), from));
                 if let Control::Join { account, username, .. } = &c {
-                    self.events.push_back(Event::Knock { knock: id, account: *account, username: username.clone() });
+                    self.events.push_back(Event::Knock { knock: id, account: *account, username: username.clone(), since: 0 });
                 }
             }
         }
@@ -512,10 +513,10 @@ impl Client {
         let Some(h) = self.lan.host.as_ref() else { return };
         let role = if role == JoinRole::Spectator { Role::Spectator } else { Role::Guest };
         let ticket = self.lan_ticket(&h.key, &room, account, &username, &key, role);
-        let info = PeerInfo { account, username: username.clone(), key: key.clone(), role, candidates: vec![from.to_string()], relay: no_relay() };
+        let info = PeerInfo { account, username: username.clone(), since: 0, key: key.clone(), role, candidates: vec![from.to_string()], relay: no_relay() };
         self.add_peer(&info);
         let (me, my_name) = self.lan_me();
-        let host = PeerInfo { account: me, username: my_name, key: self.identity.public_hex(), role: Role::Host, candidates: Vec::new(), relay: no_relay() };
+        let host = PeerInfo { account: me, username: my_name, since: 0, key: self.identity.public_hex(), role: Role::Host, candidates: Vec::new(), relay: no_relay() };
         let Some(room_now) = self.lan_room_now() else { return };
         self.lan.last_beacon = None;
         let joined = Joined { room: room_now, session: PeerSession { ticket, role }, peers: vec![host] };

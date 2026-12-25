@@ -212,6 +212,7 @@ lc-rooms-empty = 目前没有公开房间。可以在游戏页面创建一个，
 lc-room-details = { $game } · { $players }/{ $max } 名玩家 · v{ $version }
 lc-room-on-server = 服务器：{ $server }
 lc-room-on-lan = 在此网络中（无需服务器）
+lc-room-member-since = { $name }（{ $month } 起）
 lc-skill-beginners = 新手
 lc-skill-mixed = 水平不限
 lc-skill-experienced = 老手

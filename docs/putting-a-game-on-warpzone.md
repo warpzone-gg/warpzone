@@ -6,7 +6,7 @@ own CI. The details of every feature are in the
 [integration guide](integration.md); this page is the path from a repository
 to a game in the launcher.
 
-The examples use version `0.3.87` of this repository; pin the one you
+The examples use version `0.3.88` of this repository; pin the one you
 build with and raise it deliberately.
 
 ## 1. The descriptor
@@ -91,8 +91,8 @@ Depend on the crates of this repository, pinned to a release tag:
 
 ```toml
 [dependencies]
-warpzone-core = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.87" }
-warpzone-kit = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.87" }
+warpzone-core = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.88" }
+warpzone-kit = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.88" }
 ```
 
 `warpzone-core` is the client (the same API as the C library, with Rust
@@ -147,7 +147,7 @@ on:
     tags: ["v*"]
 
 env:
-  WARPZONE_VERSION: "0.3.87"
+  WARPZONE_VERSION: "0.3.88"
   WARPZONE_RELEASES: https://github.com/warpzone-gg/warpzone/releases/download
 
 jobs:

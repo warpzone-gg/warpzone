@@ -399,7 +399,7 @@ pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
         let (tag, tag_lang) = text(ui, &g.tagline);
         let _ = write!(
             cards,
-            r#"<article class="card">{banner}<div class="body"><h3><a href="/games/{id}">{name}</a></h3>{plays}<p class="tagline"{tag_lang}>{tag}</p>{caps}{badges}{req}{dl}</div></article>"#,
+            r#"<article class="card">{banner}<div class="body"><h3><a href="/games/{id}">{name}</a></h3>{plays}<p class="tagline"{tag_lang}>{tag}</p>{caps}{badges}{req}{dl}{home}</div></article>"#,
             caps = capability_icons(ui, g),
             banner = banner(&state, ui, g),
             id = esc(&g.id),
@@ -408,6 +408,12 @@ pub async fn index(State(state): State<AppState>, ui: Ui) -> Response {
             badges = badges(ui, g, n),
             req = req,
             dl = downloads(ui, releases.get(&g.id), g.homepage.as_deref()),
+            // The project's own site or source, when there is a release too
+            // (without one, `downloads` links it already) (2026-12-24).
+            home = match (&g.homepage, releases.get(&g.id).is_some_and(|r| !r.assets.is_empty())) {
+                (Some(h), true) => format!(r#"<p class="ver"><a href="{}">{}</a></p>"#, esc(h), ui.t("web-project-page")),
+                _ => String::new(),
+            },
         );
     }
 
@@ -801,6 +807,9 @@ fn changelog_section(state: &AppState, ui: Ui, key: &str) -> String {
     let Some(h) = logs.get(key).filter(|h| !h.is_empty()) else { return String::new() };
     let mut s = format!(r#"<section><h2>{}</h2><p class="sub">{}</p>"#, ui.t("web-whats-new"), ui.t("web-whats-new-sub"));
     for e in h.iter().take(3) {
+        // The notes in the page's language when the release has it (0.3.88), marked when not.
+        let (lang, notes) = if e.notes_i18n.is_empty() { ("en", e.notes.as_str()) } else { warpzone_protocol::text::pick(&e.notes_i18n, &[ui.lang]) };
+        let notes = if lang.eq_ignore_ascii_case(ui.lang) { md(notes) } else { format!(r#"<div lang="{}">{}</div>"#, esc(lang), md(notes)) };
         let _ = write!(
             s,
             r#"<div class="panel" style="margin-bottom:12px"><h3 style="margin:0">{}{}</h3><p class="muted" style="margin:2px 0 8px">{}{}</p>{}</div>"#,
@@ -808,7 +817,7 @@ fn changelog_section(state: &AppState, ui: Ui, key: &str) -> String {
             if e.prerelease { format!(r#" <span class="badge warn">{}</span>"#, ui.t("web-preview")) } else { String::new() },
             when(&e.published),
             if e.page.is_empty() { String::new() } else { format!(r#" · <a href="{}">{}</a>"#, esc(&e.page), ui.t("web-on-github")) },
-            md(&e.notes)
+            notes
         );
     }
     s.push_str("</section>");

@@ -62,6 +62,12 @@ the same identity.
   device* (valid 10 minutes).
 * **New installation**: *Show recovery code* and write it down. Whoever has
   it can play as you — keep it private. `wz restore <code>` brings it back.
+* **Another name**: in the launcher's settings (or `wz accounts rename`),
+  once every 30 days. Your ratings, achievements, friends, replays and saves
+  stay with you. Your old name stays reserved for you for 90 days, so nobody
+  else takes it over meanwhile; moderators can see the names an account had.
+* **Account age**: room lists show since when each player's account exists
+  ("Kim (since 2026-12)"), so you see with whom you play.
 
 ## Several players on one machine
 

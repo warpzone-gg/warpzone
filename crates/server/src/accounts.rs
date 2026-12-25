@@ -29,6 +29,62 @@ pub fn check_username(state: &AppState, name: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// How often a player may change their own name (2026-12-24).
+pub const RENAME_EVERY: i64 = 30 * 86_400;
+/// How long a name given up stays reserved for its account (2026-12-24), so
+/// nobody else takes it over while the others still know the player by it.
+pub const NAME_RESERVED: i64 = 90 * 86_400;
+
+/// Whether `name` may become the name of `account` (`None`: a new account):
+/// nobody else has it, and it is not reserved for another account. A name a
+/// moderator took away is not given back to the same account.
+pub fn name_free(db: &rusqlite::Connection, name: &str, account: Option<i64>) -> Result<(), ApiError> {
+    let lc = name.to_ascii_lowercase();
+    let me = account.unwrap_or(0);
+    let taken: Option<i64> = db.query_row("SELECT id FROM accounts WHERE username_lc = ?1 AND id != ?2", params![lc, me], |r| r.get(0)).optional()?;
+    let reserved: Option<i64> = db
+        .query_row("SELECT account FROM former_names WHERE username_lc = ?1 AND account != ?2 AND reserved_until > ?3", params![lc, me, now()], |r| r.get(0))
+        .optional()?;
+    if taken.is_some() || reserved.is_some() {
+        return Err(ApiError::conflict("that username is taken"));
+    }
+    let forced: Option<i64> =
+        db.query_row("SELECT account FROM former_names WHERE username_lc = ?1 AND account = ?2 AND forced = 1", params![lc, me], |r| r.get(0)).optional()?;
+    if forced.is_some() {
+        return Err(ApiError::conflict("a moderator changed that name; please choose another"));
+    }
+    Ok(())
+}
+
+/// When `account` may change its own name next (Unix time; now or earlier:
+/// now). After a moderator changed it, the player chooses one at once.
+pub fn next_rename(db: &rusqlite::Connection, account: i64) -> rusqlite::Result<i64> {
+    let last: Option<(i64, bool)> = db
+        .query_row("SELECT changed, forced FROM former_names WHERE account = ?1 ORDER BY changed DESC, rowid DESC LIMIT 1", [account], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    Ok(match last {
+        Some((t, false)) => t + RENAME_EVERY,
+        _ => 0,
+    })
+}
+
+/// Give `account` the name `new`; its old name `old` goes to its former names.
+fn set_name(db: &rusqlite::Connection, account: i64, old: &str, new: &str, forced: bool) -> Result<(), ApiError> {
+    let t = now();
+    // Another spelling of the same name is no new name: nothing to reserve or count.
+    if !old.eq_ignore_ascii_case(new) {
+        db.execute(
+            "INSERT INTO former_names (account, username, username_lc, changed, reserved_until, forced) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![account, old, old.to_ascii_lowercase(), t, t + NAME_RESERVED, forced],
+        )?;
+    }
+    db.execute("UPDATE accounts SET username = ?1, username_lc = ?2 WHERE id = ?3", params![new, new.to_ascii_lowercase(), account])
+        .map_err(|_| ApiError::conflict("that username is taken"))?;
+    Ok(())
+}
+
 pub async fn register(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -51,10 +107,7 @@ pub async fn register(
     state.limiter.peek(&limit_key, state.cfg.limits.registrations_per_ip_per_day, Duration::from_secs(86_400))?;
     let db = state.db();
     let t = now();
-    let taken: Option<i64> = db.query_row("SELECT id FROM accounts WHERE username_lc = ?1", [req.username.to_ascii_lowercase()], |r| r.get(0)).optional()?;
-    if taken.is_some() {
-        return Err(ApiError::conflict("that username is taken"));
-    }
+    name_free(&db, &req.username, None)?;
     db.execute("INSERT INTO accounts (username, username_lc, created) VALUES (?1, ?2, ?3)", params![req.username, req.username.to_ascii_lowercase(), t])?;
     let id = db.last_insert_rowid();
     db.execute("INSERT INTO keys (key, account, added) VALUES (?1, ?2, ?3)", params![auth.key, id, t])?;
@@ -63,8 +116,12 @@ pub async fn register(
     Ok(Json(Account { id, username: req.username, created: t }))
 }
 
-pub async fn me(auth: Auth) -> ApiResult<serde_json::Value> {
-    Ok(Json(serde_json::json!({ "key": auth.key, "account": auth.account, "roles": auth.roles })))
+pub async fn me(State(state): State<AppState>, auth: Auth) -> ApiResult<serde_json::Value> {
+    let next = match &auth.account {
+        Some(a) => Some(next_rename(&state.db(), a.id)?.max(now())),
+        None => None,
+    };
+    Ok(Json(serde_json::json!({ "key": auth.key, "account": auth.account, "roles": auth.roles, "next_rename": next })))
 }
 
 pub async fn profile(State(state): State<AppState>, Path(username): Path<String>) -> ApiResult<Profile> {
@@ -187,6 +244,8 @@ pub async fn delete(State(state): State<AppState>, auth: Auth) -> ApiResult<serd
 pub struct LocalMember {
     pub account: i64,
     pub username: String,
+    /// When the account was created.
+    pub since: i64,
 }
 
 /// Check the `local_players` a device sends with a room create or join:
@@ -215,7 +274,7 @@ pub fn verify_local_players(state: &AppState, joiner: i64, device_key: &str, lis
             .filter(|a| a.id == lp.account_id)
             .ok_or_else(|| ApiError::forbidden("a local player's key does not belong to that account"))?;
         if acc.id != joiner && !out.iter().any(|m| m.account == acc.id) {
-            out.push(LocalMember { account: acc.id, username: acc.username });
+            out.push(LocalMember { account: acc.id, username: acc.username, since: acc.created });
         }
     }
     Ok(out)
@@ -226,28 +285,32 @@ pub struct Rename {
     pub username: String,
 }
 
-/// The player: another name for their own account. Ratings, scores, friends
-/// and synced data belong to the account, not the name, so they stay. A few
-/// times a day at most, so a name cannot be used to dodge or to impersonate in
-/// quick succession.
+/// The player: another name for their own account. Ratings, scores, friends,
+/// achievements and synced data belong to the account, not the name, so they
+/// stay. Once every [`RENAME_EVERY`] (2026-12-24), so a name cannot be used to
+/// dodge or to impersonate; the old name stays reserved for the account for
+/// [`NAME_RESERVED`] and in its history for moderators. Another spelling of
+/// the same name ("kim" → "Kim") is free.
 pub async fn rename(State(state): State<AppState>, auth: Auth, Json(req): Json<Rename>) -> ApiResult<Account> {
     let acc = auth.account()?.clone();
     check_username(&state, &req.username)?;
     if req.username == acc.username {
         return Ok(Json(acc));
     }
-    let limit_key = format!("rename:{}", acc.id);
-    state.limiter.peek(&limit_key, 5, Duration::from_secs(86_400))?;
     let db = state.db();
-    let taken: Option<i64> = db
-        .query_row("SELECT id FROM accounts WHERE username_lc = ?1 AND id != ?2", params![req.username.to_ascii_lowercase(), acc.id], |r| r.get(0))
-        .optional()?;
-    if taken.is_some() {
-        return Err(ApiError::conflict("that username is taken"));
+    if !req.username.eq_ignore_ascii_case(&acc.username) {
+        let next = next_rename(&db, acc.id)?;
+        if next > now() {
+            let day = crate::web::unix_date(next);
+            return Err(ApiError::new(
+                axum::http::StatusCode::CONFLICT,
+                "rename_wait",
+                format!("a name can be changed once every 30 days; next from {day}"),
+            ));
+        }
     }
-    db.execute("UPDATE accounts SET username = ?1, username_lc = ?2 WHERE id = ?3", params![req.username, req.username.to_ascii_lowercase(), acc.id])
-        .map_err(|_| ApiError::conflict("that username is taken"))?;
-    state.limiter.record(&limit_key);
+    name_free(&db, &req.username, Some(acc.id))?;
+    set_name(&db, acc.id, &acc.username, &req.username, false)?;
     log::info!("account {} renamed itself", acc.id);
     Ok(Json(Account { username: req.username, ..acc }))
 }
@@ -259,14 +322,34 @@ pub async fn force_rename(State(state): State<AppState>, auth: Auth, Path(old): 
     }
     check_username(&state, &req.username)?;
     let db = state.db();
-    let n = db
-        .execute(
-            "UPDATE accounts SET username = ?1, username_lc = ?2 WHERE username_lc = ?3",
-            params![req.username, req.username.to_ascii_lowercase(), old.to_ascii_lowercase()],
-        )
-        .map_err(|_| ApiError::conflict("that username is taken"))?;
-    if n == 0 {
-        return Err(ApiError::not_found("no such player"));
-    }
+    let (id, current): (i64, String) = db
+        .query_row("SELECT id, username FROM accounts WHERE username_lc = ?1", [old.to_ascii_lowercase()], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?
+        .ok_or_else(|| ApiError::not_found("no such player"))?;
+    name_free(&db, &req.username, Some(id))?;
+    set_name(&db, id, &current, &req.username, true)?;
     Ok(Json(serde_json::json!({ "renamed": old, "to": req.username })))
+}
+
+/// Moderator: an account's name now and the names it had, newest first. Found
+/// by its name or by one it had (the newest account that had it).
+pub async fn former_names(State(state): State<AppState>, auth: Auth, Path(name): Path<String>) -> ApiResult<NameHistory> {
+    if !auth.is_moderator() {
+        return Err(ApiError::forbidden("moderators only"));
+    }
+    let db = state.db();
+    let lc = name.to_ascii_lowercase();
+    let id: i64 = match db.query_row("SELECT id FROM accounts WHERE username_lc = ?1", [&lc], |r| r.get(0)).optional()? {
+        Some(id) => id,
+        None => db
+            .query_row("SELECT account FROM former_names WHERE username_lc = ?1 ORDER BY changed DESC LIMIT 1", [&lc], |r| r.get(0))
+            .optional()?
+            .ok_or_else(|| ApiError::not_found("no such player"))?,
+    };
+    let (username, created): (String, i64) = db.query_row("SELECT username, created FROM accounts WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let mut st = db.prepare("SELECT username, changed, reserved_until, forced FROM former_names WHERE account = ?1 ORDER BY changed DESC, rowid DESC")?;
+    let former = st
+        .query_map([id], |r| Ok(FormerName { username: r.get(0)?, changed: r.get(1)?, reserved_until: r.get(2)?, by_moderator: r.get(3)? }))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Json(NameHistory { username, created, former }))
 }
