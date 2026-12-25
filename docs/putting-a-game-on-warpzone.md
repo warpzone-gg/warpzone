@@ -66,7 +66,7 @@ Each unpacks to `libwarpzone-<v>-<target>/` with
 * `NATIVE_LIBS.txt` — the system libraries to link after the static library
   (first line, after `native-static-libs:`);
 * `LICENSE` (MIT) and `THIRD-PARTY-NOTICES.html` — ship them
-  with your game.
+  with your game (the licence, say, as `LICENSE-warpzone`).
 
 ```sh
 cc game.o libwarpzone/lib/libwarpzone.a $(head -1 libwarpzone/NATIVE_LIBS.txt | cut -d' ' -f2-) -o my-game
@@ -170,7 +170,7 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           make WARPZONE_DIR=$PWD/libwarpzone
-          mkdir -p my-game && cp my-game LICENSE libwarpzone/LICENSE-* libwarpzone/THIRD-PARTY-NOTICES.html my-game/
+          mkdir -p my-game && cp my-game LICENSE libwarpzone/THIRD-PARTY-NOTICES.html my-game/ && cp libwarpzone/LICENSE my-game/LICENSE-warpzone
           tar -czf "my-game-$version-linux-x86_64.tar.gz" my-game
       - name: Publish to warpzone.gg
         env:
