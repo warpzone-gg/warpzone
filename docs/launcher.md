@@ -1051,6 +1051,13 @@ build stays as strict as it was: the file is generated for this build only, and
 the script refuses to sign it with the release key. Because the keys differ, an
 installed public build has to be uninstalled first.
 
+## Look
+
+The launcher is always dark, whatever the system's colour scheme: it pins
+egui's theme to dark and gives the light theme the same colours, so a
+computer in light mode never gets egui's own light text on the launcher's
+dark panels (0.3.95).
+
 ## Headless screenshots
 
 ```sh

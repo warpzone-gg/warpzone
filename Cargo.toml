@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.94"
+version = "0.3.95"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/warpzone-gg/warpzone"

@@ -3,6 +3,16 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.95
+
+- The launcher no longer shows dark text on its dark panels when the
+  computer is set to light mode: it keeps its own dark look either way.
+
+### Under the hood
+
+- The launcher pins egui's theme to dark and gives both themes its visuals
+  (`set_visuals` alone styled only the theme active before the first frame).
+
 ## 0.3.94
 
 - A link can now open a running game to watch: on the website,

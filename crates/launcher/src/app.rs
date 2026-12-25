@@ -543,7 +543,12 @@ fn style(ctx: &egui::Context) {
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.corner_radius = CornerRadius::same(8);
     }
-    ctx.set_visuals(v);
+    // The launcher is dark whatever the system says: set_visuals alone styles
+    // only the theme active now, and a system in light mode switched to egui's
+    // untouched light style on the first frame (black text on our dark panels).
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.set_visuals_of(egui::Theme::Dark, v.clone());
+    ctx.set_visuals_of(egui::Theme::Light, v);
     ctx.all_styles_mut(|s| {
         s.spacing.button_padding = Vec2::new(12.0, 6.0);
         s.spacing.item_spacing = Vec2::new(10.0, 8.0);
@@ -6174,6 +6179,28 @@ fn notes_inline(s: &str) -> String {
     }
     out.push_str(rest);
     out.replace("**", "").replace('`', "")
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use eframe::egui;
+
+    /// A system in light mode keeps the launcher's dark style and bright text.
+    #[test]
+    fn light_system_keeps_the_dark_style() {
+        for system in [None, Some(egui::Theme::Light), Some(egui::Theme::Dark)] {
+            let ctx = egui::Context::default();
+            super::style(&ctx);
+            let input = || egui::RawInput { system_theme: system, ..Default::default() };
+            for _ in 0..2 {
+                ctx.run_ui(input(), |_| {}).textures_delta.clear();
+            }
+            let v = ctx.global_style().visuals.clone();
+            assert!(v.dark_mode, "{system:?}");
+            assert_eq!(v.panel_fill, super::BG, "{system:?}");
+            assert_eq!(v.text_color(), egui::Color32::from_rgb(214, 214, 230), "{system:?}");
+        }
+    }
 }
 
 #[cfg(test)]
