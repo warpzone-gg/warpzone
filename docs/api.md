@@ -216,7 +216,9 @@ time; absent from servers before 0.3.88).
 **Account age** (0.3.88): so that players see with whom they play,
 `RoomInfo.since` maps every name in `members` and `local_players` to when its
 account was created (Unix time), `PeerInfo.since` and the `knock` event's
-`since` say it for one player. Older servers leave them out.
+`since` say it for one player. Older servers leave them out. The friend
+list carries it as `account_created` in each friend and request (0.3.91;
+`since` and `created` there are when the friendship or request began).
 
 Access rules: unlisted rooms answer `404` unless the code, the invite secret
 or an earlier approval is given; `code` rooms need the code (or invite);
@@ -348,7 +350,7 @@ here carries text a player wrote.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/friends` | `FriendList` `{"friends": [{"username", "server"?, "since", "online", "game"?}], "incoming": [{"id", "username", "server"?, "created"}], "outgoing": [same], "blocks": [{"username", "server"?, "created"}], "appear_offline"}` |
+| GET | `/friends` | `FriendList` `{"friends": [{"username", "server"?, "since", "account_created", "online", "game"?}], "incoming": [{"id", "username", "server"?, "created", "account_created"}], "outgoing": [same], "blocks": [{"username", "server"?, "created"}], "appear_offline"}` |
 | POST | `/friends/requests` | `{"username"}` or `{"code"}` → `{"status": "sent", "id"}`, or `{"status": "friends"}` if they had asked you too or you are friends already; `409` if you blocked them, or your list is full. `friend_requests_per_hour` |
 | POST | `/friends/requests/{id}` | `{"accept": bool}` → `{"accepted"}`: the recipient answers, the sender can withdraw with `false`. `409` if a list is full |
 | DELETE | `/friends/{username}` | end a friendship; the other side is not told |

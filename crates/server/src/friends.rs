@@ -145,31 +145,31 @@ pub async fn list(State(state): State<AppState>, auth: Auth) -> ApiResult<Friend
     let me = local(&auth)?.id;
     let db = state.db();
     let mut st = db.prepare(
-        "SELECT a.id, a.username, f.created FROM friends f JOIN accounts a ON a.id = CASE WHEN f.low = ?1 THEN f.high ELSE f.low END
+        "SELECT a.id, a.username, f.created, a.created FROM friends f JOIN accounts a ON a.id = CASE WHEN f.low = ?1 THEN f.high ELSE f.low END
          WHERE f.low = ?1 OR f.high = ?1 ORDER BY a.username_lc",
     )?;
-    let rows: Vec<(i64, String, i64)> = st.query_map([me], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+    let rows: Vec<(i64, String, i64, i64)> = st.query_map([me], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<Result<_, _>>()?;
     drop(st);
     let friends = {
         let presence = state.presence.lock().unwrap();
         rows.into_iter()
-            .map(|(id, username, since)| {
+            .map(|(id, username, since, account_created)| {
                 let shown = presence.shown(id);
-                FriendInfo { username, server: None, since, online: shown.is_some(), game: shown.flatten() }
+                FriendInfo { username, server: None, since, account_created, online: shown.is_some(), game: shown.flatten() }
             })
             .collect()
     };
-    let request = |r: &rusqlite::Row| Ok(FriendRequestInfo { id: r.get(0)?, username: r.get(1)?, server: None, created: r.get(2)? });
+    let request = |r: &rusqlite::Row| Ok(FriendRequestInfo { id: r.get(0)?, username: r.get(1)?, server: None, created: r.get(2)?, account_created: r.get(3)? });
     // What a blocked account sent stays in its own outgoing list and out of here.
     let mut st = db.prepare(
-        "SELECT r.id, a.username, r.created FROM friend_requests r JOIN accounts a ON a.id = r.sender
+        "SELECT r.id, a.username, r.created, a.created FROM friend_requests r JOIN accounts a ON a.id = r.sender
          WHERE r.recipient = ?1 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.account = ?1 AND b.blocked = r.sender)
          ORDER BY r.created LIMIT 500",
     )?;
     let incoming = st.query_map([me], request)?.collect::<Result<_, _>>()?;
     drop(st);
     let mut st =
-        db.prepare("SELECT r.id, a.username, r.created FROM friend_requests r JOIN accounts a ON a.id = r.recipient WHERE r.sender = ?1 ORDER BY r.created")?;
+        db.prepare("SELECT r.id, a.username, r.created, a.created FROM friend_requests r JOIN accounts a ON a.id = r.recipient WHERE r.sender = ?1 ORDER BY r.created")?;
     let outgoing = st.query_map([me], request)?.collect::<Result<_, _>>()?;
     drop(st);
     let mut st = db.prepare("SELECT a.username, b.created FROM blocks b JOIN accounts a ON a.id = b.blocked WHERE b.account = ?1 ORDER BY a.username_lc")?;

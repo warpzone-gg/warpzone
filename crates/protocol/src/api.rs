@@ -800,6 +800,10 @@ pub struct FriendInfo {
     pub server: Option<String>,
     /// When you became friends.
     pub since: i64,
+    /// When their account was created (Unix time), as in their profile;
+    /// 0 from servers before 0.3.91.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub account_created: i64,
     pub online: bool,
     /// What they play, if they are online and say so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -814,7 +818,12 @@ pub struct FriendRequestInfo {
     pub username: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<String>,
+    /// When the request was sent.
     pub created: i64,
+    /// When the other side's account was created (Unix time), as in its
+    /// profile; 0 from servers before 0.3.91.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub account_created: i64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

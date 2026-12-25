@@ -782,6 +782,9 @@ text, and nothing here needs a room. A running client hears about them:
    WZ_EVENT_FRIEND_ACCEPTED {"username","server"}
    WZ_EVENT_FRIEND_PRESENCE {"username","server","online","game"} */
 wz_request_friends(wz);                 /* → WZ_EVENT_FRIENDS, a FriendList */
+/* Each friend and request has "account_created": when that account was made
+   (Unix time, as in the profile; absent before 0.3.91), so "since December
+   2026" beside a friend's name needs no profile call. */
 wz_set_presence(wz, "my-game");         /* what friends see you play; NULL: nothing */
 wz_set_appear_offline(wz, 1);           /* friends see this account as offline */
 ```

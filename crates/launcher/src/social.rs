@@ -760,7 +760,7 @@ mod tests {
     use warpzone_protocol::api::{Audience, Entry, Spectators, Visibility};
 
     fn friend(name: &str, online: bool, game: Option<&str>) -> FriendInfo {
-        FriendInfo { username: name.into(), server: None, since: 0, online, game: game.map(String::from) }
+        FriendInfo { username: name.into(), server: None, since: 0, account_created: 0, online, game: game.map(String::from) }
     }
 
     fn room(host: &str, members: &[&str]) -> RoomInfo {

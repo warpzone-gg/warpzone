@@ -110,9 +110,15 @@ fn friends_presence_and_blocks() {
     let id = sent.id.unwrap();
     let list = bob.friends().unwrap();
     assert_eq!(list.incoming[0].username, "Ann");
-    assert_eq!(ann.friends().unwrap().outgoing[0].username, "Bob");
+    // The account's age, as in the profile, so a game needs no extra call.
+    let (ann_created, bob_created) = (bob.profile("Ann").unwrap().created, ann.profile("Bob").unwrap().created);
+    assert!(ann_created > 0);
+    assert_eq!(list.incoming[0].account_created, ann_created);
+    let out = ann.friends().unwrap().outgoing[0].clone();
+    assert_eq!((out.username.as_str(), out.account_created), ("Bob", bob_created));
     bob.answer_friend_request(id, true).unwrap();
-    assert_eq!(ann.friends().unwrap().friends[0].username, "Bob");
+    let f = ann.friends().unwrap().friends[0].clone();
+    assert_eq!((f.username.as_str(), f.account_created), ("Bob", bob_created));
 
     // By code, which can be replaced.
     let code = cid.friend_code().unwrap().code;

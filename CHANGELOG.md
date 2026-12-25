@@ -3,6 +3,18 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.91
+
+- Games can show since when a friend's account exists, or that of someone who
+  sent you a friend request, without asking the server once per person.
+
+### Under the hood
+
+- `FriendInfo` and `FriendRequestInfo` (`GET /api/v1/friends`,
+  `WZ_EVENT_FRIENDS`, `wz_friends_list`) carry `account_created`: when that
+  account was created (Unix time, the profile's `created`); absent from older
+  servers, 0 in Rust then.
+
 ## 0.3.90
 
 - For a game whose files from another game are optional, the launcher still
