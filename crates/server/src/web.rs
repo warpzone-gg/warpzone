@@ -552,7 +552,14 @@ pub async fn game_page(State(state): State<AppState>, ui: Ui, Path(id): Path<Str
     let _ = write!(body, r#"<section><div class="panel">{}</div>"#, downloads(ui, rel.as_ref(), g.homepage.as_deref()));
     // What happens, in one line (2026-12-24): a player new to Warpzone asked.
     if g.install.as_ref().is_some_and(|i| i.hosted || !i.github.is_empty()) {
-        let how = if g.data.iter().any(|d| !d.optional) { ui.t("web-how-to-play-data") } else { ui.t("web-how-to-play") };
+        // Optional data (2026-12-25): the launcher still finds it, "if you have it".
+        let how = if g.data.iter().any(|d| !d.optional) {
+            ui.t("web-how-to-play-data")
+        } else if !g.data.is_empty() {
+            ui.t("web-how-to-play-data-optional")
+        } else {
+            ui.t("web-how-to-play")
+        };
         let _ = write!(body, r#"<p class="muted how">{how}</p>"#);
     }
     if !g.description.is_empty() {

@@ -167,6 +167,7 @@ web-chips-not-yet = Not yet:
 web-chips-all = All functions
 web-how-to-play = How to play: <a href="/download">get Warpzone</a>, press Install on this game, and it starts.
 web-how-to-play-data = How to play: <a href="/download">get Warpzone</a>, press Install on this game, and the launcher finds your own game files by itself.
+web-how-to-play-data-optional = How to play: <a href="/download">get Warpzone</a>, press Install on this game, and the launcher finds your own game files by itself if you have them.
 web-matrix-legend = { $yes } yes · { $partly } partly · { $no } not yet · { $na } does not apply · ? not stated. Hover a mark for details.
 web-glance = At a glance
 web-glance-sub = The features we recommend for a game on { $name }. A game marks what it does not support yet — the same icon, struck through, on its art in the launcher and here.

@@ -167,6 +167,7 @@ web-chips-not-yet = Todavía no:
 web-chips-all = Todas las funciones
 web-how-to-play = Cómo jugar: <a href="/download">consigue Warpzone</a>, pulsa Instalar en este juego y listo.
 web-how-to-play-data = Cómo jugar: <a href="/download">consigue Warpzone</a>, pulsa Instalar en este juego y el lanzador encuentra solo tus propios archivos del juego.
+web-how-to-play-data-optional = Cómo jugar: <a href="/download">consigue Warpzone</a>, pulsa Instalar en este juego y el lanzador encuentra solo tus propios archivos del juego, si los tienes.
 web-matrix-legend = { $yes } sí · { $partly } en parte · { $no } aún no · { $na } no se aplica · ? sin indicar. Pasa el cursor sobre una marca para ver los detalles.
 web-glance = De un vistazo
 web-glance-sub = Las funciones que recomendamos para un juego en { $name }. Un juego marca lo que aún no admite: el mismo icono, tachado, en su imagen en el lanzador y aquí.

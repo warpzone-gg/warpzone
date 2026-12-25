@@ -3,6 +3,18 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.90
+
+- For a game whose files from another game are optional, the launcher still
+  offers "Files elsewhere?" to point it at your copy while it has not found
+  one, and the game's page still says it finds your own files if you have them.
+
+### Under the hood
+
+- `GameState::data_missing()` (any data block with nothing found, optional
+  or not) decides the "Files elsewhere?" row instead of `!data_ready()`;
+  `web-how-to-play-data-optional` for games whose data blocks are all optional.
+
 ## 0.3.89
 
 - A game can now be offered on a system it has no build for in its newest

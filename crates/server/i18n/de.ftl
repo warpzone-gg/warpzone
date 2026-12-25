@@ -167,6 +167,7 @@ web-chips-not-yet = Noch nicht:
 web-chips-all = Alle Funktionen
 web-how-to-play = So spielst du: <a href="/download">Warpzone holen</a>, bei diesem Spiel auf Installieren drücken, fertig.
 web-how-to-play-data = So spielst du: <a href="/download">Warpzone holen</a>, bei diesem Spiel auf Installieren drücken – der Launcher findet deine eigenen Spieldateien von selbst.
+web-how-to-play-data-optional = So spielst du: <a href="/download">Warpzone holen</a>, bei diesem Spiel auf Installieren drücken – der Launcher findet deine eigenen Spieldateien von selbst, falls du sie hast.
 web-matrix-legend = { $yes } ja · { $partly } teilweise · { $no } noch nicht · { $na } trifft nicht zu · ? keine Angabe. Fahre über eine Markierung für Details.
 web-glance = Auf einen Blick
 web-glance-sub = Die Funktionen, die wir einem Spiel auf { $name } empfehlen. Was ein Spiel noch nicht unterstützt, markiert es – mit demselben Symbol, durchgestrichen, auf seinem Bild im Launcher und hier.

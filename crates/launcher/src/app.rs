@@ -195,6 +195,12 @@ impl GameState {
     pub fn data_ready(&self) -> bool {
         self.data.as_ref().is_none_or(|d| d.iter().all(|s| s.ready() || s.req.optional))
     }
+
+    /// Has any data block, optional or not, nothing found yet? An optional
+    /// one does not hold up installing, but its files may still be elsewhere.
+    pub fn data_missing(&self) -> bool {
+        self.data.as_ref().is_some_and(|d| d.iter().any(|s| !s.ready()))
+    }
 }
 
 /// Does a descriptor's `install.assets` have a build for `platform`?
@@ -4159,8 +4165,9 @@ impl App {
                     });
                     ui.add_space(6.0);
                 }
-                // Only while something is still missing: found files need no other folder.
-                if !g.data_ready() {
+                // Only while something is still missing, optional blocks too
+                // (2026-12-25): found files need no other folder.
+                if g.data_missing() {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(t("lc-data-elsewhere")).color(MUTED).size(13.5));
                         if ui.button(t("lc-data-browse")).on_hover_text(t("lc-data-browse-tip")).clicked() {

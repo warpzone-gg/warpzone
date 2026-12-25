@@ -163,6 +163,7 @@ web-chips-not-yet = 尚未支持：
 web-chips-all = 全部功能
 web-how-to-play = 游玩方式：<a href="/download">获取 Warpzone</a>，在本游戏上点“安装”即可。
 web-how-to-play-data = 游玩方式：<a href="/download">获取 Warpzone</a>，在本游戏上点“安装”，启动器会自动找到你自己的游戏文件。
+web-how-to-play-data-optional = 游玩方式：<a href="/download">获取 Warpzone</a>，在本游戏上点“安装”，如果你有自己的游戏文件，启动器会自动找到它们。
 web-matrix-legend = { $yes } 支持 · { $partly } 部分支持 · { $no } 尚不支持 · { $na } 不适用 · ? 未说明。将鼠标悬停在标记上可查看详情。
 web-glance = 概览
 web-glance-sub = 我们为 { $name } 上的游戏推荐的功能。游戏会标出尚不支持的内容——在启动器和此处的封面上显示相同的图标并加删除线。

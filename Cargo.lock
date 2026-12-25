@@ -4159,7 +4159,7 @@ dependencies = [
 
 [[package]]
 name = "warpzone-capi"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "serde",
  "serde_json",
@@ -4171,7 +4171,7 @@ dependencies = [
 
 [[package]]
 name = "warpzone-cli"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "serde",
  "serde_json",
@@ -4182,7 +4182,7 @@ dependencies = [
 
 [[package]]
 name = "warpzone-core"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -4215,7 +4215,7 @@ dependencies = [
 
 [[package]]
 name = "warpzone-kit"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "fluent-bundle",
  "hex",
@@ -4235,7 +4235,7 @@ dependencies = [
 
 [[package]]
 name = "warpzone-launcher"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "ab_glyph",
  "crc32fast",
@@ -4258,7 +4258,7 @@ dependencies = [
 
 [[package]]
 name = "warpzone-protocol"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -4275,7 +4275,7 @@ dependencies = [
 
 [[package]]
 name = "warpzone-server"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "axum",
  "base64 0.22.1",

@@ -287,6 +287,12 @@ So players can leave the download as it is. Installers (`.exe`) are not
 opened; their files are found after running them, also in `C:\Games` and
 Wine's `drive_c/games`.
 
+An `optional` block never holds up installing or starting (a game that plays
+several games' data looks for the others itself), but while it has nothing
+found the launcher still shows the small "Files elsewhere?" row, and the
+game's page on the website still says the launcher finds the player's own
+files, "if you have them" (2026-12-25).
+
 The launcher never downloads the original: `check-games` and the catalog
 refuse a `[[data]]` with the `fetch` key older descriptors could have.
 
