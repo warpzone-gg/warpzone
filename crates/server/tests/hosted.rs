@@ -452,7 +452,7 @@ fn a_game_goes_from_publish_to_installed() {
     let page = String::from_utf8_lossy(&get(&s, "/download", "").2).to_string();
     assert!(page.contains("/api/v1/releases/launcher/0.9.0/launcher-0.9.0.apk"), "{page}");
     // Beside the downloads, the source and every release on GitHub (2026-12-25).
-    assert!(page.contains(r#"<a href="https://github.com/warpzone-gg/warpzone">Source code and all releases on GitHub</a>"#), "{page}");
+    assert!(page.contains(r#"<a href="https://github.com/warpzone-gg/warpzone">Warpzone is open source (MIT): source code and all releases on GitHub</a>"#), "{page}");
     let moved = get(&s, "/download/android", "");
     assert_eq!(moved.0, 307);
     assert!(moved.1.contains("location: http://"), "{}", moved.1);

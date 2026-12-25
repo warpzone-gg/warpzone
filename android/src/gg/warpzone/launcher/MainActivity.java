@@ -2571,7 +2571,7 @@ public class MainActivity extends Activity {
         body.addView(hs, Ui.fill());
         body.addView(Ui.button(Tr.t("Source code and licences"), false, v -> open("https://github.com/warpzone-gg/warpzone")),
                 withTop(Ui.wrap(), 8));
-        TextView about = Ui.text(Tr.t("Open source (MIT OR Apache-2.0). Tile art from SteamGridDB, by its community."), 13, Ui.DIM);
+        TextView about = Ui.text(Tr.t("Open source (MIT). Tile art from SteamGridDB, by its community."), 13, Ui.DIM);
         about.setPadding(0, Ui.dp(12), 0, 0);
         body.addView(about, Ui.fill());
     }

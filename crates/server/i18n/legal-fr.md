@@ -1,7 +1,6 @@
 ## Ce qu'est ce service
 
-Ce service est un projet personnel. Il met en relation les joueurs de jeux open
-source : salons, appariement, meilleurs scores, archive de mods et synchronisation
+Ce service est un projet personnel. Il met en relation les joueurs de jeux : salons, appariement, meilleurs scores, archive de mods et synchronisation
 des réglages et des sauvegardes. Vous n'avez besoin ni d'adresse e-mail ni de mot
 de passe pour l'utiliser.
 

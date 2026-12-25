@@ -27,7 +27,6 @@ dir=$(cd -- "$dir" && pwd)
 mv "$dir/packaging/warpzone/__GAME_KEY__.toml" "$dir/packaging/warpzone/$key.toml"
 mkdir -p "$dir/assets/fonts"
 cp "$ROOT"/assets/fonts/RussoOne-* "$ROOT"/assets/fonts/NotoSansSC-* "$dir/assets/fonts/"
-cp "$ROOT/LICENSE-MIT" "$ROOT/LICENSE-APACHE" "$dir/"
 
 export key name channel android_package="gg.warpzone.$android"
 grep -rlI '__[A-Z_]*__' "$dir" | while IFS= read -r f; do

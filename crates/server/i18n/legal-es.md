@@ -1,6 +1,6 @@
 ## Qué es este servicio
 
-Este servicio es un proyecto personal. Conecta a jugadores de juegos de código abierto:
+Este servicio es un proyecto personal. Conecta a jugadores de juegos:
 salas, emparejamiento, marcadores, un archivo de mods y sincronización de ajustes y
 partidas guardadas. Para usarlo no necesitas dirección de correo electrónico ni contraseña.
 

@@ -90,8 +90,8 @@ platform build. Builds talk to `https://warpzone.gg` unless
 
 ## Licence and contact
 
-Warpzone is licensed under either of [MIT](LICENSE-MIT) or
-[Apache-2.0](LICENSE-APACHE), at your option. The fonts in `assets/fonts` are
+Warpzone is open source under the [MIT license](LICENSE): the server, the
+launcher, the `wz` CLI, warpzone-core, the protocol, the kit and libwarpzone. The fonts in `assets/fonts` are
 under the SIL Open Font License. Games on Warpzone are separate projects under
 their own licences; Warpzone ships no game and no game's files.
 

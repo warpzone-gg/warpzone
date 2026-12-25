@@ -1,6 +1,6 @@
 ## What this service is
 
-This service is a personal project. It connects players of open-source games:
+This service is a personal project. It connects players of games:
 rooms, matchmaking, leaderboards, a mod archive, and sync of settings and saves.
 You need no e-mail address and no password to use it.
 

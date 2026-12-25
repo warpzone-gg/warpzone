@@ -15,5 +15,5 @@ the AI agents that maintain it.
   [security advisory](https://github.com/warpzone-gg/warpzone/security/advisories/new),
   not a public issue.
 
-By contributing you agree that your contribution is licensed under MIT OR
-Apache-2.0, like the rest of the project.
+By contributing you agree that your contribution is licensed under the MIT
+license, like the rest of the project.

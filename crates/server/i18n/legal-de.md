@@ -1,6 +1,6 @@
 ## Was dieser Dienst ist
 
-Dieser Dienst ist ein privates Projekt. Er verbindet Spieler von Open-Source-Spielen:
+Dieser Dienst ist ein privates Projekt. Er verbindet Spieler von Spielen:
 Räume, Matchmaking, Bestenlisten, ein Mod-Archiv und die Synchronisierung von Einstellungen und Speicherständen.
 Für die Nutzung benötigen Sie weder eine E-Mail-Adresse noch ein Passwort.
 

@@ -28,7 +28,7 @@ pkg() { # pkg <native libs line> <files...>
     rm -rf "${out:?}/$d" && mkdir -p "$out/$d/lib" "$out/$d/include"
     cp crates/capi/include/warpzone.h "$out/$d/include/"
     cp "$@" "$out/$d/lib/"
-    cp LICENSE-MIT LICENSE-APACHE "$out/$d/"
+    cp LICENSE "$out/$d/"
     cp notices/capi.html "$out/$d/THIRD-PARTY-NOTICES.html"
     echo "$libs" > "$out/$d/NATIVE_LIBS.txt"
 }

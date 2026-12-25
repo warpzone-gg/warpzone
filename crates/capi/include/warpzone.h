@@ -5,7 +5,7 @@
  * ranked matchmaking, leaderboards, update checks and mod sync, for any game
  * written in C or C++. Link the static library for your platform
  * (libwarpzone.a / warpzone.lib) from the Warpzone release; no Rust toolchain
- * is needed. Guide: docs/integration.md. License: MIT OR Apache-2.0.
+ * is needed. Guide: docs/integration.md. License: MIT.
  *
  * Threading: wz_* functions must be called from one thread (your game loop).
  * The library runs two internal threads for HTTP; it never calls back into

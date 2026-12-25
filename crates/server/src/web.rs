@@ -111,6 +111,9 @@ pub(crate) fn page(state: &AppState, ui: Ui, title: &str, description: &str, bod
         let _ = write!(switcher, r#"<a href="?lang={tag}" hreflang="{tag}" lang="{tag}"{here}>{name}</a>"#);
     }
     switcher.push_str("</nav>");
+    // Warpzone itself is open source and may say so (2026-12-25); the games
+    // decide that for themselves, so nothing here says it of them.
+    let open = format!(r#"<a href="{}">{}</a> "#, esc(&cfg.source_url), ui.t("web-open-source"));
     let (nav, links) = if ui.public {
         (
             format!(
@@ -120,7 +123,7 @@ pub(crate) fn page(state: &AppState, ui: Ui, title: &str, description: &str, bod
                 ui.t("web-nav-games")
             ),
             // The sign-in is the password page of the proxy in front.
-            format!(r#"<a class="signin" href="/unlock?next=/">{}</a>"#, ui.t("web-pub-sign-in")),
+            format!(r#"{open}<a class="signin" href="/unlock?next=/">{}</a>"#, ui.t("web-pub-sign-in")),
         )
     } else {
         (
@@ -132,7 +135,7 @@ pub(crate) fn page(state: &AppState, ui: Ui, title: &str, description: &str, bod
                 ui.t("web-nav-launcher")
             ),
             format!(
-                r#"<a href="/for-ai-agents">{}</a>{}"#,
+                r#"{open}<a href="/for-ai-agents">{}</a>{}"#,
                 ui.t("web-for-agents"),
                 // Public games and a private beta (2026-12-21): where the key goes in.
                 if cfg.public_games.is_some() { format!(r#" <a class="signin" href="/beta">{}</a>"#, ui.t("web-beta-link")) } else { String::new() }

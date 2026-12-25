@@ -21,7 +21,7 @@ case $p in
         cargo build --locked --release -p warpzone-launcher
         d=warpzone-launcher-$V-linux-x86_64
         rm -rf "${out:?}/$d" && mkdir -p "$out/$d"
-        cp "$T/release/warpzone" packaging/linux/warpzone.desktop LICENSE-MIT LICENSE-APACHE assets/fonts/*-OFL.txt "$out/$d/"
+        cp "$T/release/warpzone" packaging/linux/warpzone.desktop LICENSE assets/fonts/*-OFL.txt "$out/$d/"
         tar -C "$out" -czf "$out/$d.tar.gz" "$d"
         rm -rf "${out:?}/$d" ;;
     windows)
@@ -29,7 +29,7 @@ case $p in
         cargo zigbuild --locked --release --target x86_64-pc-windows-gnu -p warpzone-launcher
         d=warpzone-launcher-$V-windows-x86_64
         rm -rf "${out:?}/$d" "$out/$d.zip" && mkdir -p "$out/$d"
-        cp "$T/x86_64-pc-windows-gnu/release/warpzone.exe" LICENSE-MIT LICENSE-APACHE assets/fonts/*-OFL.txt "$out/$d/"
+        cp "$T/x86_64-pc-windows-gnu/release/warpzone.exe" LICENSE assets/fonts/*-OFL.txt "$out/$d/"
         (cd "$out" && python3 -m zipfile -c "$d.zip" "$d")
         rm -rf "${out:?}/$d" ;;
     macos)
@@ -45,7 +45,7 @@ case $p in
         bash packaging/macos/build-app.sh "$out/$d/warpzone" "$V" "$out/$d"
         rm "$out/$d/warpzone"
         codesign --verify --deep "$out/$d/Warpzone.app"
-        cp LICENSE-MIT LICENSE-APACHE "$out/$d/"
+        cp LICENSE "$out/$d/"
         tar -C "$out" -czf "$out/$d.tar.gz" "$d"
         rm -rf "${out:?}/$d" ;;
     android)

@@ -1,6 +1,6 @@
 # Self-hosting: run your own ecosystem
 
-Everything in Warpzone is open source (MIT or Apache-2.0). You can run an
+Everything in Warpzone is open source (MIT). You can run an
 instance for your own games, your community or your LAN party — with your own
 descriptors, moderators and website — and ship the launcher and library
 pointed at it.

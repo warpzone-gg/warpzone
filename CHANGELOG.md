@@ -3,6 +3,24 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.93
+
+- Warpzone itself is open source, and the website now says so: "Warpzone is
+  open source (MIT)" at the bottom of every page and beside the launcher's
+  downloads. Every part of Warpzone (server, launcher, `wz`, core, protocol,
+  kit, libwarpzone) is now under the MIT license alone. The games decide
+  their own licenses; the site does not call them open source.
+
+### Under the hood
+
+- Licence: `MIT` in the workspace Cargo.toml (was `MIT OR Apache-2.0`), one
+  `LICENSE` file (MIT) instead of LICENSE-MIT and LICENSE-APACHE, in the
+  repository and in every launcher, `wz`, server and libwarpzone package.
+  The new-game template keeps its own licence files (a game's choice).
+- `web-open-source` (six languages) in the footer of both faces, linking
+  `source_url`; `web-launcher-source` reworded. The legal page no longer says
+  the service connects players of "open-source games".
+
 ## 0.3.92
 
 - The launcher's downloads on the website link to its source code and all

@@ -1519,9 +1519,12 @@ fn the_public_start_page_shows_the_library_and_hides_the_rest() {
         let full = page_as(&s, "/", view);
         assert!(full.contains("Browse games") && full.contains(r#"href="/games/demo""#) && !full.contains("/unlock"), "{view:?}");
     }
-    // Nothing says open source any more, in either face.
+    // Warpzone says it is open source (2026-12-25), in both faces' footers and
+    // nowhere else: never of the games, which decide that for themselves.
     for html in [public, page_as(&s, "/", None), page_as(&s, "/warpzone-game", None), page_as(&s, "/for-ai-agents", None)] {
-        assert!(!html.to_lowercase().contains("open source") && !html.to_lowercase().contains("open-source"));
+        let lower = html.to_lowercase();
+        assert_eq!(lower.matches("open source").count(), 1, "{html}");
+        assert!(html.contains(">Warpzone is open source (MIT)</a>") && !lower.contains("open-source"), "{html}");
     }
     // A game left out of `public_games` is not in the public table.
     let none = start_full("public_games = []", "");
@@ -1547,6 +1550,9 @@ fn legal_page_and_footer() {
     ] {
         assert!(html.contains(text), "{text} missing");
     }
+    // It does not call the games open source (2026-12-25); the footer's line is Warpzone's own.
+    assert_eq!(html.to_lowercase().matches("open source").count(), 1, "{html}");
+    assert!(!html.to_lowercase().contains("open-source"));
     assert!(page(&s, "/").1.contains(r#"<a href="/legal">Legal &amp; contact</a>"#), "the footer links it");
 
     // Without any: the page is honest about it, and no footer link.

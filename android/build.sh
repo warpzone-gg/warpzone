@@ -107,8 +107,8 @@ python3 android/i18n-check.py
 find android/src "$B/gen" -name '*.java' > "$B/sources.txt"
 javac -source 8 -target 8 -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -Xlint:-options -encoding UTF-8 -d "$B/classes" @"$B/sources.txt"
 "$BT/d8" --release --min-api 26 --lib "$JAR" --output "$B/dex" $(find "$B/classes" -name '*.class')
-cp LICENSE-MIT LICENSE-APACHE "$B/dex/"
-(cd "$B/dex" && jar -u -M -f "$B/unsigned.apk" classes.dex LICENSE-MIT LICENSE-APACHE)
+cp LICENSE "$B/dex/"
+(cd "$B/dex" && jar -u -M -f "$B/unsigned.apk" classes.dex LICENSE)
 "$BT/zipalign" -p -f 4 "$B/unsigned.apk" "$B/aligned.apk"
 OUT=$DIST/warpzone-launcher-$V-android$SUFFIX.apk
 "$BT/apksigner" sign --ks "$KS" --ks-pass env:WZ_ANDROID_KS_PASS --ks-key-alias warpzone --out "$OUT" "$B/aligned.apk"
