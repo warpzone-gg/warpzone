@@ -96,6 +96,9 @@ Publishing to a server that hosts releases (token in WARPZONE_PUBLISH_TOKEN):
   publish <game> <version> [--prerelease] [--name N] [--notes FILE] [--descriptor FILE] [--art FILE] [--rules R] <assets...>
                                  upload a release; <game> is @launcher for the launcher
                                  itself (@launcher-beta: its beta channel). A finished version never changes.
+  publish <game> <version> --add <assets...>
+                                 add files for platforms a published version has none for yet
+                                 (a build made later); its files, notes and rules stay as they are
                                  --rules: a rules number of the release, repeated for each game or mode
                                  with rules of its own; a room plays with it when its number is listed
   releases <game>                every hosted release: rules number, pinned, kept files and their size
@@ -189,9 +192,11 @@ fn publish_cmd(server: &str, a: &[String]) {
     let mut rest = a[1..].iter();
     let mut positional = Vec::new();
     let mut notes_file: Option<String> = None;
+    let mut add = false;
     while let Some(x) = rest.next() {
         let mut value = |what: &str| rest.next().cloned().unwrap_or_else(|| die(&format!("{x} needs {what}")));
         match x.as_str() {
+            "--add" => add = true,
             "--prerelease" => rel.prerelease = true,
             "--name" => rel.name = value("a name"),
             "--notes" => notes_file = Some(value("a file or folder")),
@@ -215,9 +220,21 @@ fn publish_cmd(server: &str, a: &[String]) {
         }
     }
     if positional.len() < 2 || assets.is_empty() {
-        die("usage: wz publish <game> <version> [--prerelease] [--name N] [--notes FILE] [--descriptor FILE] [--art FILE] [--rules R] <assets...>");
+        die("usage: wz publish <game> <version> [--add] [--prerelease] [--name N] [--notes FILE] [--descriptor FILE] [--art FILE] [--rules R] <assets...>");
     }
     let (game, version) = (&positional[0], &positional[1]);
+    if add {
+        // Files for platforms a published version has none for; nothing else changes.
+        if rel.prerelease || !rel.name.is_empty() || notes_file.is_some() || rel.descriptor.is_some() || rel.art.is_some() || !rel.rules.is_empty() {
+            die("--add only adds files to a published version; its notes, name, rules and descriptor stay as they are");
+        }
+        let seen = ok(publish::add(server, token.trim(), game, version, &assets, &mut |line| eprintln!("{line}")));
+        for (platform, asset) in &seen.assets {
+            println!("{platform:<10} {} ({} bytes, sha256 {})", asset.name, asset.size, asset.sha256.as_deref().unwrap_or("?"));
+        }
+        println!("added to {game} {version}");
+        return;
+    }
     // Markdown, a JSON file of languages (per version or not) or a folder of <language>.md.
     if let Some(file) = &notes_file {
         (rel.notes, rel.notes_i18n) = ok(publish::read_notes(std::path::Path::new(file), version));

@@ -17,7 +17,10 @@
 //! in the changelog. Kept as well: every pinned release (`wz release pin`), and
 //! the newest release of each rules number (`wz publish --rules`) within
 //! `limits.kept_releases_mb_per_game`, so a room, a replay or a season of an
-//! older build with other rules can still fetch it. A finalised release still cannot change. Publishing takes a Bearer token
+//! older build with other rules can still fetch it, and per platform the newest
+//! release that has a build for it. A finalised release still cannot change,
+//! except that a platform it has no file for may get one later (`wz publish
+//! --add`, 0.3.89). Publishing takes a Bearer token
 //! (`publish_token_file`) and no account: it is for build scripts, not players.
 //! Uploads stream to disk. The server may be a small machine, and nothing here
 //! holds a whole asset in memory or assumes 64-bit `usize`.
@@ -28,7 +31,7 @@ use crate::releases::{LAUNCHER, LAUNCHER_BETA};
 use crate::state::{AppState, State as Srv};
 use axum::Json;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Path, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
@@ -246,6 +249,11 @@ fn kept(list: &[(semver::Version, String, Stored)], install: &Install, budget: u
     keep.extend(list.first().map(|(_, v, _)| v.clone()));
     keep.extend(list.iter().find(|(_, _, s)| install.prerelease || !s.prerelease).map(|(_, v, _)| v.clone()));
     keep.extend(list.iter().filter(|(_, _, s)| s.pinned && !s.pruned).map(|(_, v, _)| v.clone()));
+    // A platform the newest has no build for is offered the newest that has one (0.3.89).
+    for pattern in install.assets.values() {
+        let has = |s: &Stored| !s.pruned && s.assets.keys().any(|n| glob_match(pattern, n));
+        keep.extend(list.iter().find(|(_, _, s)| (install.prerelease || !s.prerelease) && has(s)).map(|(_, v, _)| v.clone()));
+    }
     let mut rules_done: std::collections::HashSet<&str> =
         list.iter().filter(|(_, v, _)| keep.contains(v)).flat_map(|(_, _, s)| s.rules.iter().map(String::as_str)).collect();
     let mut used = 0u64;
@@ -344,6 +352,23 @@ pub fn init(state: &Srv) {
     }
 }
 
+/// The newest release of `key` that has a build for `platform` (the Deck
+/// takes Linux's), for a launcher on a platform the newest release has no
+/// file for (`GET /games/{game}/release?platform=`, 0.3.89).
+pub fn latest_for(state: &Srv, key: &str, platform: &str) -> Option<ReleaseInfo> {
+    let install = install_of(state, key)?;
+    versions(&state.cfg.data_dir, key)
+        .into_iter()
+        .filter(|(_, _, s)| (install.prerelease || !s.prerelease) && !s.pruned)
+        .map(|(_, v, s)| release_info(&state.cfg.public_url, key, &v, &install, &s))
+        .find(|r| has_platform(r, platform))
+}
+
+/// Whether `r` has a file for `platform`, as a launcher picks it.
+pub fn has_platform(r: &ReleaseInfo, platform: &str) -> bool {
+    r.assets.contains_key(platform) || (platform == "deck" && r.assets.contains_key("linux"))
+}
+
 /// `GET /games/{game}/releases/{version}`: an exact version, whatever is
 /// newest and whatever the descriptor says of prereleases.
 pub fn release_of(state: &Srv, key: &str, version: &str) -> Result<ReleaseInfo, ApiError> {
@@ -424,6 +449,7 @@ pub async fn put_asset(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Path((game, version, asset)): Path<(String, String, String)>,
+    Query(q): Query<AddQuery>,
     headers: HeaderMap,
     body: Body,
 ) -> ApiResult<PublishedAsset> {
@@ -435,10 +461,14 @@ pub async fn put_asset(
     if !valid_asset(&asset) {
         return Err(ApiError::bad(format!("{asset:?} is not an asset name")));
     }
-    hosted_install(&state, &key)?;
+    let install = hosted_install(&state, &key)?;
+    let add = q.add.as_deref().is_some_and(|v| v != "0" && v != "false");
     let dir = release_dir(&state.cfg.data_dir, &key, &version);
-    if read_stored(&dir).is_some_and(|s| s.finalised) {
-        return Err(finished(&key, &version));
+    match read_stored(&dir) {
+        Some(s) if add => may_add(&key, &version, &install, &s, &asset)?,
+        Some(s) if s.finalised => return Err(finished(&key, &version)),
+        _ if add => return Err(ApiError::not_found(format!("{key} {version} is not published: publish it first, --add only adds to a published version"))),
+        _ => {}
     }
     let too_large = || ApiError::too_large(format!("an asset is limited to {} MiB", MAX_ASSET / (1024 * 1024)));
     let declared: Option<u64> = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
@@ -457,27 +487,80 @@ pub async fn put_asset(
         }
         // On the disk before anything says it is, whatever happens to the power.
         tokio::fs::File::open(&tmp).await?.sync_all().await?;
-        let (from, dir, name, entry) = (tmp.clone(), dir.clone(), asset.clone(), StoredAsset { size, sha256 });
+        let (from, dir, name, entry, k) = (tmp.clone(), dir.clone(), asset.clone(), StoredAsset { size, sha256 }, key.clone());
+        let (version, install) = (version.clone(), install.clone());
         let answer = PublishedAsset { name: name.clone(), size: entry.size, sha256: entry.sha256.clone() };
         tokio::task::spawn_blocking(move || -> Result<(), ApiError> {
             let _guard = stored_lock().lock().unwrap_or_else(|e| e.into_inner());
             std::fs::create_dir_all(&dir)?;
             let mut s = read_stored(&dir).unwrap_or_default();
-            if s.finalised {
-                return Err(finished(&key, &version));
+            if add {
+                // Checked again: another upload may have come first.
+                may_add(&k, &version, &install, &s, &name)?;
+            } else if s.finalised {
+                return Err(finished(&k, &version));
             }
             std::fs::rename(&from, dir.join(&name))?;
-            s.assets.insert(name, entry);
+            s.assets.insert(name.clone(), entry);
             write_stored(&dir, &s)?;
+            if add {
+                log::info!("added {name} to {k} {version}");
+            }
             Ok(())
         })
         .await
         .map_err(ApiError::internal)??;
+        if add {
+            refresh(&state, &key);
+        }
         Ok(answer)
     }
     .await;
     let _ = tokio::fs::remove_file(&tmp).await;
     stored.map(Json)
+}
+
+#[derive(Deserialize, Default)]
+pub struct AddQuery {
+    add: Option<String>,
+}
+
+/// Whether `asset` may join the published release `s` (`?add=1`,
+/// `wz publish --add`, 0.3.89): a platform's build that comes later than the
+/// others (a macOS build made elsewhere). Only for a platform of the
+/// descriptor that has no file yet (and then its `.minisig`), so every file
+/// that is there stays the one players and replays already have; notes, rules
+/// and name stay too.
+fn may_add(key: &str, version: &str, install: &Install, s: &Stored, asset: &str) -> Result<(), ApiError> {
+    if !s.finalised {
+        return Err(ApiError::conflict(format!("{key} {version} is not published yet: upload its files without --add and finalise it")));
+    }
+    if s.pruned {
+        return Err(ApiError::conflict(format!("{key} {version} has no files any more; only its notes are kept. Publish a new version")));
+    }
+    if s.assets.contains_key(asset) {
+        return Err(ApiError::conflict(format!("{asset} is already part of {key} {version} and stays as it is")));
+    }
+    // The signature of a file it holds (`minisign_key`), sent after the file.
+    if let Some(signed) = asset.strip_suffix(".minisig")
+        && s.assets.contains_key(signed)
+    {
+        return Ok(());
+    }
+    let platforms: Vec<&str> = install.assets.iter().filter(|(_, pattern)| glob_match(pattern, asset)).map(|(p, _)| p.as_str()).collect();
+    if platforms.is_empty() {
+        return Err(ApiError::bad(format!("{asset} matches no platform of the descriptor; only a platform's file can be added")));
+    }
+    for p in &platforms {
+        if let Some(name) = s.assets.keys().find(|n| glob_match(&install.assets[*p], n)) {
+            return Err(finished_platform(key, version, p, name));
+        }
+    }
+    Ok(())
+}
+
+fn finished_platform(key: &str, version: &str, platform: &str, name: &str) -> ApiError {
+    ApiError::conflict(format!("{key} {version} has a {platform} build already ({name}) and it stays as it is: replays need the exact build"))
 }
 
 fn finished(key: &str, version: &str) -> ApiError {

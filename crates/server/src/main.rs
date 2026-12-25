@@ -295,9 +295,21 @@ fn for_client(headers: &HeaderMap, mut v: serde_json::Value) -> serde_json::Valu
     v
 }
 
-async fn release(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<ReleaseInfo> {
+#[derive(serde::Deserialize)]
+struct PlatformQuery {
+    platform: Option<String>,
+}
+
+/// The newest release; with `?platform=` (0.3.89) the newest that has a build
+/// for that platform when the newest has none (a hosted one's file may come later).
+async fn release(State(s): State<AppState>, Path(id): Path<String>, Query(q): Query<PlatformQuery>) -> ApiResult<ReleaseInfo> {
     let key = release_key(&s, &id)?;
-    let r = s.releases.read().unwrap().get(&key).cloned().ok_or_else(|| ApiError::not_found("no release known yet"))?;
+    let mut r = s.releases.read().unwrap().get(&key).cloned().ok_or_else(|| ApiError::not_found("no release known yet"))?;
+    if let Some(p) = q.platform.as_deref().filter(|p| r.hosted && !hosted::has_platform(&r, p))
+        && let Some(older) = hosted::latest_for(&s, &key, p)
+    {
+        r = older;
+    }
     Ok(Json(access::localize_release(&s, r)))
 }
 

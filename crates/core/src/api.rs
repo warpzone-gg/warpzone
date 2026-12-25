@@ -423,9 +423,11 @@ impl Api {
         serde_json::from_value(v).map_err(|e| Error::Other(format!("bad response: {e}")))
     }
 
-    /// `id = "launcher"` for the launcher itself.
+    /// `id = "launcher"` for the launcher itself. The newest release that has
+    /// a build for this platform (0.3.89; an older server ignores `platform`
+    /// and answers the newest).
     pub fn release(&self, id: &str) -> Result<ReleaseInfo> {
-        self.get_public(&format!("/games/{}/release", qs(id)))
+        self.get_public(&format!("/games/{}/release?platform={}", qs(id), crate::install::platform()))
     }
 
     /// One exact version of a hosted game (a server only knows hosted ones).

@@ -3,6 +3,27 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.89
+
+- A game can now be offered on a system it has no build for in its newest
+  version: the launcher then offers the newest version that has one, instead
+  of saying there is no build for your system. A build that comes a few
+  minutes after the others (such as macOS) is added to the same version.
+
+### Under the hood
+
+- `wz publish <game> <version> --add <assets…>`: adds to a published hosted
+  version a file for a platform of the descriptor that has none in it yet
+  (and the `.minisig` of a file it holds) — `PUT
+  /publish/{game}/{version}/{asset}?add=1`. Files that are there, notes, name
+  and rules never change; anything else answers `409` (`400` when no platform
+  matches the name, `404` for a version not published).
+- `GET /games/{game}/release?platform=<p>`: for a hosted game whose newest
+  release has no build for `p` (`deck` takes `linux`'s), the newest that has
+  one. The desktop launcher, `wz` and the Android launcher send their
+  platform; older servers ignore it.
+- Pruning keeps, per platform, the newest release that has a build for it.
+
 ## 0.3.88
 
 - You can change your name once every 30 days (launcher settings). Your

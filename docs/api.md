@@ -68,7 +68,7 @@ client library does this transparently). Limit: `logins_per_ip_per_minute`.
 | GET | `/games` | every non-hidden [descriptor](descriptors.md) as JSON; `?lang=` see below |
 | GET | `/games/{game}` | one descriptor; `?lang=` see below |
 | GET | `/catalog` | where the games come from: `{"catalog": null \| {source, commit, checked, updated, error, games, rejected: {file: reason}, files: [{source, game, error}]}, "origin": {game: "local" \| "file" \| "catalog"}}` ([`[catalog]`](self-hosting.md#configuration)) |
-| GET | `/games/{game}/release` | `ReleaseInfo`: newest release, assets per platform (`linux`, `windows`, `deck`, `portmaster`), notes, checksum file URL. `{game}` = `launcher` for the launcher |
+| GET | `/games/{game}/release` | `ReleaseInfo`: newest release, assets per platform (`linux`, `windows`, `deck`, `portmaster`), notes, checksum file URL. `{game}` = `launcher` for the launcher. `?platform=` (0.3.89; launchers send theirs): for a hosted game whose newest release has no build for that platform, the newest that has one (`deck` takes `linux`'s) |
 | GET | `/games/{game}/achievements/{id}/icon` | an achievement's icon as `wz publish` uploaded it (PNG or JPEG), `404` without one. Launchers from 0.3.53 fetch it when a relative `icon` is not in the install folder |
 | GET | `/games/{game}/tile` | the server's launcher-only tile (PNG or JPEG), `404` without one. `/games` and `/games/{game}` name it as `tile` (a short hash of the image) for clients from 0.3.7; the website never links it |
 | GET | `/games/{game}/changelog?lang=` | `[ChangelogEntry]`: recent releases, newest first, with Markdown notes |
@@ -125,7 +125,7 @@ for any other `{game}`, and for the launcher, it is a wrong token (`401`).
 | PUT | `/publish/{game}/art` | a JPEG up to 4 MiB: `games_dir/art/<game>.jpg` |
 | PUT | `/publish/{game}/achievements/{id}/icon` | an achievement's icon, a PNG or JPEG up to 512 KiB, for an `{id}` the game's descriptor lists (`404` otherwise): `games_dir/achievement-icons/<game>/<id>.img`. `wz publish --descriptor` sends every relative `icon` found next to the descriptor |
 | PUT, DELETE | `/publish/{game}/tile` | the launcher-only library tile: a PNG or JPEG up to 4 MiB (portrait 2:3), `games_dir/tiles/<game>.img`; any catalog game, hosted or not. Answers `{game, size, tile}`. `wz tile <game> <file>` / `--remove` |
-| PUT | `/publish/{game}/{version}/{asset}` | one file, streamed to disk, up to 1 GiB (`413`). `x-warpzone-sha256` is optional: the upload fails if the hash differs. Answers `{name, size, sha256}`. Replaces an earlier upload of that name until finalised |
+| PUT | `/publish/{game}/{version}/{asset}` | one file, streamed to disk, up to 1 GiB (`413`). `x-warpzone-sha256` is optional: the upload fails if the hash differs. Answers `{name, size, sha256}`. Replaces an earlier upload of that name until finalised. `?add=1` (0.3.89, `wz publish --add`): adds to a finalised release a file for a platform that has none in it (or the `.minisig` of a file it holds); anything else `409` (`400` for a name no platform matches, `404` for a version not published) |
 | POST | `/publish/{game}/{version}/finalise` | `{prerelease, name, notes, notes_i18n?, rules?}` (`notes_i18n`: the notes per language, `en` required, at most 32): the release goes live. Answers `{release, latest}`, `latest` being the version players are now offered. `rules`: its [rules numbers](integration.md#rules-numbers), a string or a list of up to 32 (one per game the release holds). The files of older versions no longer needed are deleted then (their notes stay in the changelog; [hosted releases](descriptors.md#hosted-releases)) |
 | PUT | `/publish/{game}/{version}/notes` | body: new notes for a published release, Markdown, or a JSON object `{"en": "…", "de": "…"}` for several languages (0.3.88); its files never change |
 | POST | `/publish/{game}/{version}/pin` | `{"pinned": bool}`: keep this release's files whatever is published after it, or let them go. Answers its `ReleaseEntry`; `409` when its files are gone already |
@@ -133,7 +133,8 @@ for any other `{game}`, and for the launcher, it is a wrong token (`401`).
 `{version}` is semver, `{asset}` 1–128 of `A-Z a-z 0-9 . _ + -`, without a leading
 dot or `..`. `finalise` needs an asset that matches a platform of the descriptor
 or of `[launcher]`, and a version with a semver prerelease part always counts as a
-prerelease. A finalised release is immutable: anything more for it answers `409`.
+prerelease. A finalised release is immutable: anything more for it answers `409`,
+except a file for a platform it has no build for yet (`?add=1`).
 Everything is kept under `data_dir/releases/<game>/<version>/`.
 
 ## Rooms

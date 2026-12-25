@@ -143,22 +143,7 @@ pub fn publish(
         log(&format!("{} achievement icon(s) accepted", icons.len()));
     }
     for (path, name, sha256, size) in &files {
-        let url = format!("{}/publish/{g}/{v}/{}", p.base, segment(name));
-        let mut file = std::fs::File::open(path).map_err(|e| Error::Other(format!("{}: {e}", path.display())))?;
-        log(&format!("uploading {name} ({size} bytes)"));
-        let resp = p
-            .agent
-            .put(&url)
-            .header("Authorization", format!("Bearer {token}"))
-            .header("x-warpzone-sha256", sha256)
-            .header("Content-Length", size.to_string())
-            .header("Content-Type", "application/octet-stream")
-            .send(ureq::SendBody::from_reader(&mut file))
-            .map_err(net)?;
-        let got: PublishedAsset = serde_json::from_slice(&p.answer(name, resp)?).map_err(|e| Error::Other(format!("{name}: {e}")))?;
-        if got.size != *size || !got.sha256.eq_ignore_ascii_case(sha256) {
-            return Err(Error::Other(format!("{name} arrived damaged: the server has {} bytes, sha256 {}", got.size, got.sha256)));
-        }
+        upload(&p, &format!("{}/publish/{g}/{v}/{}", p.base, segment(name)), path, name, sha256, *size, log)?;
     }
 
     let url = format!("{}/publish/{g}/{v}/finalise", p.base);
@@ -180,6 +165,67 @@ pub fn publish(
     let seen: ReleaseInfo = serde_json::from_slice(&p.answer("reading it back", resp)?).map_err(|e| Error::Other(format!("reading it back: {e}")))?;
     check_stated(&seen, &files)?;
     Ok(done)
+}
+
+/// Add `assets` to `version` of `game`, already published (`wz publish
+/// --add`, 0.3.89): files for platforms that have none in it yet, such as a
+/// macOS build made later. Everything else about the release stays; the
+/// server refuses a file for a platform that has one. Returns the release as
+/// players now see it.
+pub fn add(server: &str, token: &str, game: &str, version: &str, assets: &[PathBuf], log: &mut dyn FnMut(&str)) -> Result<ReleaseInfo> {
+    if assets.is_empty() {
+        return Err(Error::Other("--add needs at least one asset".into()));
+    }
+    let mut files = Vec::new();
+    for path in assets {
+        let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| Error::Other(format!("{}: not a file name", path.display())))?;
+        let (sha256, size) = hash_file(path)?;
+        files.push((path, name.to_string(), sha256, size));
+    }
+    // A signature joins only after its file.
+    files.sort_by_key(|(_, name, _, _)| name.ends_with(".minisig"));
+    let config = crate::http_config()
+        .http_status_as_error(false)
+        .timeout_connect(Some(std::time::Duration::from_secs(15)))
+        .user_agent(format!("warpzone-core/{} (publish)", env!("CARGO_PKG_VERSION")))
+        .build();
+    let base = format!("{}{}", server.trim_end_matches('/'), warpzone_protocol::API_PREFIX);
+    let p = Publisher { agent: config.into(), base, token };
+    let (g, v) = (segment(game), segment(version));
+    for (path, name, sha256, size) in &files {
+        upload(&p, &format!("{}/publish/{g}/{v}/{}?add=1", p.base, segment(name)), path, name, sha256, *size, log)?;
+    }
+    let public = if game.starts_with('@') { game.trim_start_matches('@').to_string() } else { g };
+    let url = format!("{}/games/{public}/releases/{v}", p.base);
+    let resp = p.agent.get(&url).call().map_err(net)?;
+    let seen: ReleaseInfo = serde_json::from_slice(&p.answer("reading it back", resp)?).map_err(|e| Error::Other(format!("reading it back: {e}")))?;
+    for (_, name, sha256, size) in files.iter().filter(|(_, name, _, _)| !name.ends_with(".minisig")) {
+        let stated = seen.assets.values().find(|a| a.name == *name);
+        if !stated.is_some_and(|a| a.size == *size && a.sha256.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(sha256))) {
+            return Err(Error::Other(format!("the server does not state {name} as it was sent")));
+        }
+    }
+    Ok(seen)
+}
+
+/// One asset, streamed, checked against what the server says it got.
+fn upload(p: &Publisher, url: &str, path: &Path, name: &str, sha256: &str, size: u64, log: &mut dyn FnMut(&str)) -> Result<()> {
+    let mut file = std::fs::File::open(path).map_err(|e| Error::Other(format!("{}: {e}", path.display())))?;
+    log(&format!("uploading {name} ({size} bytes)"));
+    let resp = p
+        .agent
+        .put(url)
+        .header("Authorization", format!("Bearer {}", p.token))
+        .header("x-warpzone-sha256", sha256)
+        .header("Content-Length", size.to_string())
+        .header("Content-Type", "application/octet-stream")
+        .send(ureq::SendBody::from_reader(&mut file))
+        .map_err(net)?;
+    let got: PublishedAsset = serde_json::from_slice(&p.answer(name, resp)?).map_err(|e| Error::Other(format!("{name}: {e}")))?;
+    if got.size != size || !got.sha256.eq_ignore_ascii_case(sha256) {
+        return Err(Error::Other(format!("{name} arrived damaged: the server has {} bytes, sha256 {}", got.size, got.sha256)));
+    }
+    Ok(())
 }
 
 /// Largest icon a server takes (`MAX_ICON` there).

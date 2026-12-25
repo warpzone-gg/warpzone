@@ -642,3 +642,60 @@ fn the_launcher_has_a_beta_channel_for_the_access_path() {
     assert_eq!(get(&s, "/api/v1/releases/launcher-beta/1.0.0/launcher-1.0.0-linux.tar.gz", "").0, 404);
     assert_eq!(get(&s, "/api/v1/games/launcher-beta/release", "").0, 404);
 }
+
+#[test]
+fn a_late_platform_joins_a_published_version() {
+    let s = start(true);
+    let work = tempfile::tempdir().unwrap();
+    let game = GAME.replace("android = \"demo-*.apk\"", "android = \"demo-*.apk\", macos = \"demo-*-macos.zip\"");
+    let mac = |v: &str, tag: &str| {
+        let p = work.path().join(format!("demo-{v}{tag}-macos.zip"));
+        std::fs::write(&p, format!("PK mac {v}{tag}").repeat(100)).unwrap();
+        p
+    };
+    let rel = Release { descriptor: Some(descriptor(work.path(), &game)), ..notes_ok() };
+    let mut first = build(work.path(), "0.0.1");
+    first.push(mac("0.0.1", ""));
+    publish::publish(&s.url, TOKEN, "demo", "0.0.1", &rel, &first, &mut |_| {}).unwrap();
+    // The next version comes without macOS.
+    publish::publish(&s.url, TOKEN, "demo", "0.0.2", &notes_ok(), &build(work.path(), "0.0.2"), &mut |_| {}).unwrap();
+    let version = |q: &str| json::<ReleaseInfo>(get(&s, &format!("/api/v1/games/demo/release{q}"), "")).version;
+    assert_eq!(version(""), "0.0.2");
+    assert_eq!(version("?platform=linux"), "0.0.2");
+    assert_eq!(version("?platform=deck"), "0.0.2", "the Deck takes Linux's");
+    assert_eq!(version("?platform=macos"), "0.0.1", "the newest that has a macOS build");
+    assert_eq!(version("?platform=windows"), "0.0.2", "no build anywhere: the newest");
+    // 0.0.1 keeps its files for macOS players.
+    assert_eq!(get(&s, "/api/v1/releases/demo/0.0.1/demo-0.0.1-macos.zip", "").0, 200);
+
+    // Nothing but a platform's first file can join.
+    let add = |v: &str, files: &[PathBuf]| publish::add(&s.url, TOKEN, "demo", v, files, &mut |_| {});
+    let e = add("0.0.2", &[build(work.path(), "0.0.2b")[0].clone()]).unwrap_err();
+    assert!(e.to_string().contains("has a linux build already"), "{e}");
+    let stray = work.path().join("demo-0.0.2-notes.txt");
+    std::fs::write(&stray, "x").unwrap();
+    assert!(add("0.0.2", &[stray]).unwrap_err().to_string().contains("matches no platform"));
+    assert!(add("0.0.9", &[mac("0.0.9", "")]).unwrap_err().to_string().contains("not published"));
+    let sig = work.path().join("demo-0.0.2-macos.zip.minisig");
+    std::fs::write(&sig, "untrusted comment: test\n").unwrap();
+    // The signature goes up after its file, whatever the order given.
+    add("0.0.2", &[sig, mac("0.0.2", "")]).unwrap();
+    assert_eq!(get(&s, "/api/v1/releases/demo/0.0.2/demo-0.0.2-macos.zip.minisig", "").0, 200);
+    let r: ReleaseInfo = json(get(&s, "/api/v1/games/demo/releases/0.0.2", ""));
+    assert_eq!(r.assets["macos"].name, "demo-0.0.2-macos.zip");
+    assert_eq!(r.assets["linux"].name, "demo-0.0.2-linux-x86_64.tar.gz", "the others stay");
+    assert_eq!((r.notes.as_str(), r.rules.clone()), (notes_ok().notes.as_str(), notes_ok().rules));
+    assert_eq!(version("?platform=macos"), "0.0.2");
+    let e = add("0.0.2", &[mac("0.0.2", "-again")]).unwrap_err();
+    assert!(e.to_string().contains("has a macos build already"), "{e}");
+    assert_eq!(e.code(), "conflict");
+    let e = add("0.0.2", &[mac("0.0.2", "")]).unwrap_err();
+    assert!(e.to_string().contains("already part of"), "{e}");
+    // 0.0.1 is not needed for anything any more: only its notes are kept.
+    let list: Vec<warpzone_core::protocol::api::ReleaseEntry> = json(get(&s, "/api/v1/games/demo/releases", ""));
+    assert!(list.iter().any(|e| e.version == "0.0.1" && !e.kept), "{list:?}");
+    assert!(add("0.0.1", &[work.path().join("demo-0.0.1.apk")]).unwrap_err().to_string().contains("no files any more"));
+    // Publishing a published version again is still refused.
+    let e = publish::publish(&s.url, TOKEN, "demo", "0.0.2", &notes_ok(), &build(work.path(), "0.0.2"), &mut |_| {}).unwrap_err();
+    assert_eq!(e.code(), "conflict", "{e}");
+}

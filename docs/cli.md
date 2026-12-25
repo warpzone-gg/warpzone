@@ -114,6 +114,19 @@ Any difference is an error and a non-zero exit. A published version never
 changes: publishing it again fails. The command says when the version is not what
 players are offered, such as a prerelease whose descriptor does not allow them.
 
+A platform built later (0.3.89: a macOS build made on another machine) joins
+the published version with `--add`:
+
+```sh
+wz publish my-game 0.2.0 --add my-game-0.2.0-macos.zip [my-game-0.2.0-macos.zip.minisig]
+```
+
+Only a file for a platform of the descriptor that has none in that version
+yet (and its `.minisig`) is taken; the files that are there, the notes, name
+and rules stay as they are, so replays keep their exact build. `--add` takes
+no other option. Until then, a launcher on that platform is offered the
+newest version that has a build for it.
+
 Games made from the template use `scripts/publish-preview.sh`, which builds
 Linux and Android first.
 

@@ -124,10 +124,10 @@ final class Api {
         return (JSONArray) get(api("/games"));
     }
 
-    /** Newest release of a game, or null when it has none yet. */
+    /** Newest release of a game with an Android build, or null when it has none yet. */
     static JSONObject release(String game) throws IOException, JSONException {
         try {
-            return (JSONObject) get(api("/games/" + q(game) + "/release"));
+            return (JSONObject) get(api("/games/" + q(game) + "/release?platform=android"));
         } catch (HttpError e) {
             if (e.status == 404) return null;
             throw e;

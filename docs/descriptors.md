@@ -136,7 +136,10 @@ instances and games whose repository is private: `wz publish` ([cli](cli.md#publ
 puts them there, and no call goes to GitHub. Patterns and `unpack` work as above;
 `checksums` is not used. The newest release is the highest
 [semver](https://semver.org) version; prereleases count only with
-`prerelease = true`. A published version never changes. **Only the releases
+`prerelease = true`. A published version never changes, except that a
+platform it has no build for may get one later (`wz publish --add`, 0.3.89:
+a macOS build made elsewhere); a launcher on a platform the newest release has
+no build for is offered the newest that has one. **Only the releases
 still needed keep their files**: when a version is published (and at every
 release check, every 15 minutes and at start) the server deletes the assets of
 every other one and keeps its `release.json` — notes, name, date — so the
@@ -144,6 +147,7 @@ changelog still lists the last 10 releases. Kept are:
 
 * the newest release, and the newest stable one while prereleases do not count;
 * every **pinned** release (`wz release pin <game> <version>`, until `unpin`);
+* for each platform, the newest release that has a build for it (0.3.89);
 * the newest release of each other **rules number** in any release's list
   (`wz publish --rules N`, repeatable; [rules
   numbers](integration.md#rules-numbers)), newest rules first, as long as
