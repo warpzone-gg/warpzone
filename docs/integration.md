@@ -177,10 +177,19 @@ wz_destroy(wz);                  /* leaves or closes the current room */
 
 Rules that keep it simple:
 
-* Call every `wz_*` function from your game thread. The library runs two
-  internal threads for HTTP and **never calls into your code**.
+* Call every `wz_*` function from your game thread. The library runs
+  internal threads for HTTP and for keeping the room alive, and **never calls
+  into your code**.
 * Requests return immediately; their outcome is an event. Nothing blocks a
   frame — `wz_poll` only moves results and processes UDP packets.
+* A long pause without `wz_poll` (a big match loading on the game thread) is
+  fine: once the game has not polled for 0.1 s, a library thread answers
+  peers, receives into the queue and sends the host's heartbeats, so the game
+  stays in its room — as player, spectator or host — and gets everything that
+  arrived on its next `wz_poll`. No polling thread of your own is needed. Only
+  a game that has not polled for its hang limit (`wz_set_hang_limit`, Rust
+  `Client::set_hang_limit`; default 300 s, 0 turns it off) counts as hung:
+  then the room sees it go as if it had closed (peers within 15 s).
 * `e.data` and `e.json` stay valid until the next `wz_next_event`, `wz_poll`
   or `wz_destroy`. Copy what you keep.
 * JSON in events has exactly the shapes documented in the [API reference](api.md).
@@ -363,7 +372,7 @@ wz_host(wz,
 * `wz_set_metadata(wz, "{\"map\": \"Arena 5\"}")` updates what browsers show.
 * `wz_set_closed(wz, 1)` when the match starts stops new joiners; `0` reopens.
 * The library sends the heartbeats; a room disappears 45 s after the host's
-  game stops polling.
+  game is gone or past its hang limit.
 
 Entry rules and what you must handle:
 
@@ -483,7 +492,8 @@ wz_broadcast(wz, channel, data, len, reliable);   /* to every peer */
   work but add latency.
 
 Peers leave with `WZ_EVENT_PEER_LEFT` (gracefully, kicked, or 15 s of
-silence). The host closing or timing out gives guests `WZ_EVENT_ROOM_CLOSED`.
+silence: the game is gone or past its hang limit). The host closing or
+timing out gives guests `WZ_EVENT_ROOM_CLOSED`.
 
 ### Determinism and rollback
 

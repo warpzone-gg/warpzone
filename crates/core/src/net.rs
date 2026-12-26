@@ -430,7 +430,13 @@ impl Net {
     }
 
     /// Say goodbye and forget the peer.
+    /// Say goodbye to `peer` and forget it, with its events not taken yet.
     pub fn remove_peer(&mut self, peer: PeerId) {
+        self.events.retain(|e| match e {
+            NetEvent::Connected { peer: p, .. } | NetEvent::PathChanged { peer: p, .. } | NetEvent::Data { peer: p, .. } | NetEvent::Lost { peer: p, .. } => {
+                *p != peer
+            }
+        });
         if let Some(mut p) = self.peers.remove(&peer)
             && let (Some(c), Some(path)) = (p.crypto.as_mut(), p.path)
         {
@@ -448,6 +454,11 @@ impl Net {
 
     pub fn peer_account(&self, peer: PeerId) -> Option<i64> {
         self.peers.get(&peer).map(|p| p.spec.account)
+    }
+
+    /// The accounts of all peers (connected, connecting or lost but not yet removed).
+    pub fn accounts(&self) -> Vec<i64> {
+        self.peers.values().map(|p| p.spec.account).collect()
     }
 
     pub fn peer_by_account(&self, account: i64) -> Option<PeerId> {

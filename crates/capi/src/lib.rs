@@ -172,6 +172,12 @@ pub unsafe extern "C" fn wz_poll(c: *mut WzClient) {
     c.inner.poll();
 }
 
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_set_hang_limit(c: *mut WzClient, seconds: u32) {
+    let c = client!(c);
+    c.inner.set_hang_limit(std::time::Duration::from_secs(seconds.into()));
+}
+
 fn event_parts(e: Event) -> (c_int, u32, u8, u8, Vec<u8>, Value) {
     use Event::*;
     match e {

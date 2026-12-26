@@ -121,7 +121,7 @@ impl Client {
     fn lan_net_enter(&mut self, key_hex: &str) -> bool {
         match Net::new(self.identity.clone(), &[], key_hex) {
             Ok(n) => {
-                let old = self.net.replace(n);
+                let old = self.live.net().replace(n);
                 if !self.lan.in_lan_net {
                     self.lan.server_net = old;
                 }
@@ -137,10 +137,10 @@ impl Client {
 
     pub(super) fn lan_net_leave(&mut self) {
         if self.lan.in_lan_net {
-            if let Some(n) = self.net.as_mut() {
+            if let Some(n) = self.live.net().as_mut() {
                 n.clear();
             }
-            self.net = self.lan.server_net.take();
+            *self.live.net() = self.lan.server_net.take();
             self.lan.in_lan_net = false;
         }
     }
@@ -187,7 +187,15 @@ impl Client {
             local_players: Vec::new(),
         };
         let ticket = self.lan_ticket(&key, &id, me, &name, &self.identity.public_hex(), Role::Host);
-        self.lan.host = Some(LanHost { key, room: room.clone(), code: code.clone(), secret: secret.clone(), closed: false, knocks: HashMap::new(), banned: HashSet::new() });
+        self.lan.host = Some(LanHost {
+            key,
+            room: room.clone(),
+            code: code.clone(),
+            secret: secret.clone(),
+            closed: false,
+            knocks: HashMap::new(),
+            banned: HashSet::new(),
+        });
         self.lan.last_beacon = None;
         self.events.push_back(Event::RoomHosted { room: room.clone(), code, invite: format!("warpzone://join/{id}#{secret}") });
         self.on_joined(Joined { room, session: PeerSession { ticket, role: Role::Host }, peers: Vec::new() }, true);
@@ -232,16 +240,10 @@ impl Client {
 
     fn lan_beacon(&self) -> Option<Beacon> {
         let h = self.lan.host.as_ref()?;
-        let net = self.net.as_ref()?;
+        let port = self.live.net().as_ref()?.local_port();
         let room = self.lan_room_now()?;
         let listed = room.visibility != Visibility::Unlisted;
-        Some(Beacon {
-            port: net.local_port(),
-            key: hex::encode(h.key.verifying_key().to_bytes()),
-            listed,
-            code_tag: h.code.as_ref().map(|c| lan::code_tag(&room.id, c)),
-            room,
-        })
+        Some(Beacon { port, key: hex::encode(h.key.verifying_key().to_bytes()), listed, code_tag: h.code.as_ref().map(|c| lan::code_tag(&room.id, c)), room })
     }
 
     /// Host: stop announcing. Guests learn it from the goodbye of `net.clear()`.
@@ -304,7 +306,7 @@ impl Client {
     }
 
     fn lan_send(&self, c: &Control, to: std::net::SocketAddr) {
-        if let Some(n) = self.net.as_ref() {
+        if let Some(n) = self.live.net().as_ref() {
             n.send_raw(&lan::encode_control(c), to);
         }
     }
@@ -328,7 +330,9 @@ impl Client {
         }
         self.lan_join_step();
         if self.lan.in_lan_net {
-            while let Some((pkt, from)) = self.net.as_mut().and_then(|n| n.next_lan_packet()) {
+            loop {
+                let next = self.live.net().as_mut().and_then(|n| n.next_lan_packet());
+                let Some((pkt, from)) = next else { break };
                 if let Some(c) = lan::decode_control(&pkt) {
                     self.lan_control(c, from);
                 }
@@ -516,7 +520,8 @@ impl Client {
         let info = PeerInfo { account, username: username.clone(), since: 0, key: key.clone(), role, candidates: vec![from.to_string()], relay: no_relay() };
         self.add_peer(&info);
         let (me, my_name) = self.lan_me();
-        let host = PeerInfo { account: me, username: my_name, since: 0, key: self.identity.public_hex(), role: Role::Host, candidates: Vec::new(), relay: no_relay() };
+        let host =
+            PeerInfo { account: me, username: my_name, since: 0, key: self.identity.public_hex(), role: Role::Host, candidates: Vec::new(), relay: no_relay() };
         let Some(room_now) = self.lan_room_now() else { return };
         self.lan.last_beacon = None;
         let joined = Joined { room: room_now, session: PeerSession { ticket, role }, peers: vec![host] };

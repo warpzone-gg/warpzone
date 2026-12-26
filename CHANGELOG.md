@@ -3,6 +3,19 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.96
+
+- A game that is busy for a while — a big match opening on a slow computer —
+  no longer drops out of its room: the others keep seeing it there, as a
+  player, a spectator or the host, and nothing they sent meanwhile is lost.
+
+### Under the hood
+
+- `warpzone-core`: once the game has not called `poll` for 0.1 s, a keeper
+  thread drives the peer transport and the host's heartbeats; `poll` hands
+  over what came in. `Client::set_hang_limit` / `wz_set_hang_limit` (default
+  300 s, 0: off): past it the game counts as hung and the room sees it go.
+
 ## 0.3.95
 
 - The launcher no longer shows dark text on its dark panels when the

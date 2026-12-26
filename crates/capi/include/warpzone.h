@@ -8,7 +8,8 @@
  * is needed. Guide: docs/integration.md. License: MIT.
  *
  * Threading: wz_* functions must be called from one thread (your game loop).
- * The library runs two internal threads for HTTP; it never calls back into
+ * The library runs internal threads for HTTP and for keeping the room alive
+ * while the game does not poll (see wz_set_hang_limit); it never calls back into
  * your code, except for the wz_replay_game callbacks, which run on your thread
  * inside the wz_replay_* and wz_spectator_* calls you make. Call wz_poll() once
  * per frame, then drain wz_next_event().
@@ -121,8 +122,15 @@ wz_client *wz_create_as(const wz_config *config, const char *account_id);
  * it, up to 3 s, so a game may destroy and exit right away. */
 void wz_destroy(wz_client *c);
 
-/* Process network traffic and results. Call every frame. */
+/* Process network traffic and results. Call every frame. A pause (a large
+ * match loading on the game's thread) does no harm: the library keeps the
+ * room alive by itself and holds what arrives for the next wz_poll(). */
 void wz_poll(wz_client *c);
+
+/* How long the game may go without wz_poll() before the library takes it for
+ * hung and stops keeping its room alive (peers then see it leave within 15 s).
+ * Default 300 s; 0: only wz_poll() keeps the room alive. */
+void wz_set_hang_limit(wz_client *c, uint32_t seconds);
 
 /* 1 and fills *out if an event was pending, else 0. */
 int wz_next_event(wz_client *c, wz_event *out);

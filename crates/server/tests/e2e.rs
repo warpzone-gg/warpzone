@@ -1978,3 +1978,125 @@ fn links_to_watch_and_to_open_a_replay() {
         assert!(features.as_array().unwrap().iter().any(|x| x == f), "{f} in {features}");
     }
 }
+
+fn drain(c: &mut Client) -> Vec<Event> {
+    c.poll();
+    std::iter::from_fn(|| c.next_event()).collect()
+}
+
+/// Everything client `i` receives on `channel` (reliable) until it has `n`;
+/// nobody but `gone` may leave meanwhile.
+fn collect(clients: &mut [&mut Client], i: usize, channel: u8, n: usize, gone: Option<i64>) -> Vec<u32> {
+    let mut got = Vec::new();
+    while got.len() < n {
+        got.push(wait(clients, i, 10, |e| match e {
+            Event::PeerData { channel: ch, data, reliable: true, .. } if *ch == channel => Some(u32::from_be_bytes(data[..4].try_into().unwrap())),
+            Event::PeerLeft { account, .. } if Some(*account) == gone => None,
+            Event::PeerLeft { .. } | Event::SpectatorLeft { .. } | Event::RoomClosed { .. } | Event::Kicked { .. } => panic!("{e:?}"),
+            _ => None,
+        }));
+    }
+    got
+}
+
+/// A game busy on its main thread (a large match opening) does not poll for
+/// longer than the peer timeout (15 s) or the server's heartbeat timeout
+/// (45 s): it stays in the room, as player, spectator and host, and nothing
+/// sent meanwhile is lost. Only past its hang limit does it count as gone.
+#[test]
+fn a_game_that_does_not_poll_stays_in_the_room() {
+    let s = start();
+    let mut host = client(&s, "Busyhost");
+    let mut guest = client(&s, "Busyguest");
+    let mut hung = client(&s, "Hungguest");
+    let mut watcher = client(&s, "Busywatcher");
+    for c in [&mut host, &mut guest, &mut hung, &mut watcher] {
+        wait_ready(c);
+    }
+    host.host(HostOptions { max_players: 4, visibility: Visibility::Public, spectators: Spectators::Everyone, ..Default::default() });
+    let room = wait(&mut [&mut host], 0, 10, |e| match e {
+        Event::RoomHosted { room, .. } => Some(room.id.clone()),
+        _ => None,
+    });
+    guest.join(&room, None, None);
+    hung.join(&room, None, None);
+    watcher.join_spectator(&room, None, None);
+    hung.set_hang_limit(Duration::from_secs(2));
+    let (mut players, mut spectator) = (Vec::new(), None);
+    wait(&mut [&mut host, &mut guest, &mut hung, &mut watcher], 0, 15, |e| {
+        match e {
+            Event::PeerConnected { peer, .. } => players.push(*peer),
+            Event::SpectatorConnected { peer, .. } => spectator = Some(*peer),
+            _ => {}
+        }
+        (players.len() == 2 && spectator.is_some()).then_some(())
+    });
+    let spectator = spectator.unwrap();
+    let to_host = wait(&mut [&mut host, &mut guest], 1, 10, |e| match e {
+        Event::PeerConnected { peer, .. } => Some(*peer),
+        _ => None,
+    });
+    wait(&mut [&mut host, &mut watcher], 1, 10, |e| matches!(e, Event::PeerConnected { .. }).then_some(()));
+    for c in [&mut guest, &mut hung, &mut watcher] {
+        drain(c);
+    }
+    let hung_account = hung.account().map(|a| a.id);
+
+    // Players and the spectator stop polling for 20 s; the host polls and
+    // sends. Only the one past its hang limit leaves.
+    let t = Instant::now();
+    let mut sent = 0u32;
+    let mut left = Vec::new();
+    while t.elapsed() < Duration::from_secs(20) {
+        for e in drain(&mut host) {
+            match e {
+                Event::PeerLeft { account, .. } | Event::SpectatorLeft { account, .. } => left.push(Some(account)),
+                _ => {}
+            }
+        }
+        if sent < 200 && t.elapsed() > Duration::from_millis(100 * sent as u64) {
+            for p in players.iter().chain([&spectator]) {
+                host.send(*p, 3, &sent.to_be_bytes(), true);
+            }
+            sent += 1;
+        }
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    assert_eq!(left, vec![hung_account], "only the hung guest left");
+    drop(hung);
+    let all: Vec<u32> = (0..sent).collect();
+    assert_eq!(collect(&mut [&mut guest], 0, 3, sent as usize, hung_account), all, "the player got everything");
+    assert_eq!(collect(&mut [&mut watcher], 0, 3, sent as usize, hung_account), all, "the spectator got everything");
+
+    // Now the host stops polling for 50 s, past the server's 45 s; the guest
+    // polls and sends.
+    let t = Instant::now();
+    let mut sent = 0u32;
+    while t.elapsed() < Duration::from_secs(50) {
+        for c in [&mut guest, &mut watcher] {
+            for e in drain(c) {
+                // The hung guest's leaving reaches the others now.
+                if matches!(e, Event::PeerLeft { account, .. } if Some(account) == hung_account) {
+                    continue;
+                }
+                assert!(!matches!(e, Event::PeerLeft { .. } | Event::RoomClosed { .. } | Event::Kicked { .. } | Event::Error { .. }), "{e:?}");
+            }
+        }
+        if sent < 400 && t.elapsed() > Duration::from_millis(100 * sent as u64) {
+            guest.send(to_host, 4, &sent.to_be_bytes(), true);
+            sent += 1;
+        }
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    let got = collect(&mut [&mut host], 0, 4, sent as usize, hung_account);
+    assert_eq!(got, (0..sent).collect::<Vec<u32>>(), "the host got everything");
+    for e in drain(&mut host) {
+        if matches!(e, Event::PeerLeft { account, .. } if Some(account) == hung_account) {
+            continue;
+        }
+        assert!(!matches!(e, Event::PeerLeft { .. } | Event::RoomClosed { .. } | Event::Error { .. }), "{e:?}");
+    }
+    assert_eq!(host.room_id(), Some(room.as_str()));
+    let api = Api::new(&s.url, Arc::new(Identity::generate()));
+    assert!(api.rooms(Some("demo"), false).unwrap().iter().any(|r| r.id == room), "the server kept the room");
+}

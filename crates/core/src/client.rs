@@ -19,6 +19,13 @@
 //! Everything slow (HTTP) runs on two service threads; `poll` only moves
 //! results into the event queue and drives the UDP transport. Requests return
 //! immediately; their outcome arrives as an [`Event`].
+//!
+//! A game that stops calling `poll` for a while (a large match loading on the
+//! main thread) stays in its room: a keeper thread drives the transport and
+//! the host's heartbeat in its place, and what arrives meanwhile waits for the
+//! next `poll`. Only after [`Client::set_hang_limit`] (default
+//! [`DEFAULT_HANG_LIMIT`]) without a `poll` does the session count the game as
+//! hung and let the room see it go.
 
 use crate::api::Api;
 use crate::identity::Identity;
@@ -29,7 +36,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 use warpzone_protocol::api::*;
 use warpzone_protocol::mods::Lockfile;
@@ -393,10 +400,93 @@ struct RoomState {
     retried: HashSet<i64>,
     /// Host: the accounts in `peers` that only watch.
     watching: HashSet<i64>,
-    last_beat: Instant,
     /// The last heartbeat the server accepted (or when we joined).
     beat_ok: Instant,
+}
+
+/// How long the game may go without [`Client::poll`] before the session takes
+/// it for hung and stops keeping its room alive (peers see it leave 15 s
+/// later; a host's room closes when the server misses its heartbeats).
+pub const DEFAULT_HANG_LIMIT: Duration = Duration::from_secs(300);
+
+/// The keeper steps in once the game has not polled for this long.
+const KEEP_AFTER: Duration = Duration::from_millis(100);
+const KEEP_EVERY: Duration = Duration::from_millis(20);
+const BEAT_EVERY: Duration = Duration::from_secs(15);
+
+/// What has to keep running while the game does not poll: the peer transport
+/// and the heartbeat of a server room. Shared with the keeper thread; lock
+/// `net` before `beat`, and never call back into the client while holding one.
+struct Live {
+    net: Mutex<Option<Net>>,
+    beat: Mutex<Option<Beat>>,
+    /// The last `Client::poll`, and the hang limit.
+    polled: Mutex<(Instant, Duration)>,
+}
+
+/// Heartbeat state of the server room we are in.
+struct Beat {
+    room: String,
+    host: bool,
+    last_beat: Instant,
     sent_candidates: Vec<String>,
+    tx: Sender<Cmd>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Live {
+    fn net(&self) -> MutexGuard<'_, Option<Net>> {
+        lock(&self.net)
+    }
+
+    /// Drive the transport and send what the room's heartbeat needs. Net
+    /// events stay queued in `Net` for the game's next `poll`.
+    fn keep(&self) {
+        let mut net = self.net();
+        let Some(net) = net.as_mut() else { return };
+        net.poll();
+        self.beat(net);
+    }
+
+    /// Heartbeats (host) and candidate updates (STUN finished later).
+    fn beat(&self, net: &Net) {
+        let mut beat = lock(&self.beat);
+        let Some(b) = beat.as_mut() else { return };
+        let cands = net.candidates();
+        let changed = cands != b.sent_candidates && !cands.is_empty();
+        let due = b.last_beat.elapsed() > BEAT_EVERY;
+        if b.host && (due || changed) {
+            // Peers we still know (connected or connecting); the server
+            // drops members missing from this list after a grace period.
+            let report = due.then(|| net.accounts());
+            b.last_beat = Instant::now();
+            let hb = Heartbeat { candidates: changed.then(|| cands.clone()), connected: report, ..Default::default() };
+            b.sent_candidates = cands;
+            let _ = b.tx.send(Cmd::Heartbeat { room: b.room.clone(), hb });
+        } else if !b.host && changed {
+            b.sent_candidates = cands.clone();
+            let _ = b.tx.send(Cmd::Candidates { room: b.room.clone(), candidates: cands });
+        }
+    }
+}
+
+/// Polls in the game's place while it does not, until the hang limit or the
+/// client is gone.
+fn spawn_keeper(live: Weak<Live>) {
+    let _ = std::thread::Builder::new().name("warpzone-keeper".into()).spawn(move || {
+        loop {
+            std::thread::sleep(KEEP_EVERY);
+            let Some(live) = live.upgrade() else { return };
+            let (polled, limit) = *lock(&live.polled);
+            let idle = polled.elapsed();
+            if idle >= KEEP_AFTER && idle < limit {
+                live.keep();
+            }
+        }
+    });
 }
 
 pub struct Client {
@@ -404,7 +494,8 @@ pub struct Client {
     api: Arc<Api>,
     tx: Sender<Cmd>,
     rx: Receiver<Msg>,
-    net: Option<Net>,
+    /// The peer transport (`net`) and heartbeat, shared with the keeper.
+    live: Arc<Live>,
     /// `force_relay`, kept for a `Net` that is created later.
     relay_only: bool,
     /// Testing: put the peer socket behind an emulated NAT ([`Client::emulate_nat`]).
@@ -480,13 +571,15 @@ impl Client {
         let stop = Arc::new(AtomicBool::new(false));
         spawn_service(api.clone(), cfg.clone(), cmd_rx, msg_tx, stop.clone());
         tx.send(Cmd::Login).ok();
+        let live = Arc::new(Live { net: Mutex::new(None), beat: Mutex::new(None), polled: Mutex::new((Instant::now(), DEFAULT_HANG_LIMIT)) });
+        spawn_keeper(Arc::downgrade(&live));
         Ok(Client {
             cfg,
             home: api.clone(),
             api,
             tx,
             rx,
-            net: None,
+            live,
             relay_only: crate::net::relay_forced_by_env(),
             nat: None,
             events: VecDeque::new(),
@@ -539,7 +632,8 @@ impl Client {
         self.tx = tx;
         self.rx = rx;
         self.stop = stop;
-        self.net = None;
+        *self.live.net() = None;
+        *lock(&self.live.beat) = None;
         self.pending_net.clear();
         self.after_ready = None;
         self.quiet_login = true;
@@ -560,7 +654,7 @@ impl Client {
             self.after_ready = Some(then);
             return;
         }
-        if self.net.is_none() {
+        if self.live.net().is_none() {
             self.after_ready = Some(then);
         } else {
             self.run_then(then);
@@ -689,7 +783,7 @@ impl Client {
     }
 
     fn candidates(&self) -> Vec<String> {
-        self.net.as_ref().map(|n| n.candidates()).unwrap_or_default()
+        self.live.net().as_ref().map(|n| n.candidates()).unwrap_or_default()
     }
 
     /// Host a room. Result: `RoomHosted` then `RoomJoined`, or `Error`.
@@ -757,7 +851,14 @@ impl Client {
         }
         // An old kick or close must not end the visit we start now.
         self.early.retain(|(_, e)| !(matches!(e, ServerEvent::RoomClosed { .. } | ServerEvent::Kicked { .. }) && event_room(e) == Some(room)));
-        let req = JoinRequest { code: code.map(String::from), invite: secret.map(String::from), candidates: Vec::new(), local_players: Vec::new(), role, rules: self.cfg.rules.clone() };
+        let req = JoinRequest {
+            code: code.map(String::from),
+            invite: secret.map(String::from),
+            candidates: Vec::new(),
+            local_players: Vec::new(),
+            role,
+            rules: self.cfg.rules.clone(),
+        };
         let then = Then::Join { room: room.into(), req };
         match (server, self.room_servers.get(room).cloned()) {
             (Some(authority), _) => self.cmd(Cmd::Resolve { authority, then, visit_id }),
@@ -857,6 +958,7 @@ impl Client {
 
     fn leave_current(&mut self) {
         self.lan.join = None;
+        *lock(&self.live.beat) = None;
         if self.room.as_ref().is_some_and(|r| is_lan_room(&r.id)) {
             self.room = None;
             self.lan_stop_hosting();
@@ -872,7 +974,7 @@ impl Client {
             } else {
                 self.cmd(Cmd::Leave(r.id));
             }
-            if let Some(n) = self.net.as_mut() {
+            if let Some(n) = self.live.net().as_mut() {
                 n.clear();
             }
         }
@@ -973,7 +1075,7 @@ impl Client {
     // ------------------------------------------------------------ peers
 
     pub fn send(&mut self, peer: PeerId, channel: u8, data: &[u8], reliable: bool) -> bool {
-        match self.net.as_mut() {
+        match self.live.net().as_mut() {
             Some(n) if reliable => n.send_reliable(peer, channel, data),
             Some(n) => n.send(peer, channel, data),
             None => false,
@@ -1020,23 +1122,23 @@ impl Client {
     /// Reliable messages to `peer` not delivered yet. What paces a stream, so
     /// that a slow spectator does not pile up.
     pub fn peer_backlog(&self, peer: PeerId) -> Option<usize> {
-        self.net.as_ref()?.reliable_backlog(peer)
+        self.live.net().as_ref()?.reliable_backlog(peer)
     }
 
     pub fn peer_name(&self, peer: PeerId) -> Option<String> {
-        self.net.as_ref()?.peer_name(peer).map(String::from)
+        self.live.net().as_ref()?.peer_name(peer).map(String::from)
     }
 
     pub fn peer_account(&self, peer: PeerId) -> Option<i64> {
-        self.net.as_ref()?.peer_account(peer)
+        self.live.net().as_ref()?.peer_account(peer)
     }
 
     pub fn peer_rtt(&self, peer: PeerId) -> Option<Duration> {
-        self.net.as_ref()?.rtt(peer)
+        self.live.net().as_ref()?.rtt(peer)
     }
 
     pub fn peer_relayed(&self, peer: PeerId) -> Option<bool> {
-        self.net.as_ref()?.is_relayed(peer)
+        self.live.net().as_ref()?.is_relayed(peer)
     }
 
     /// Testing: route all peer traffic through the relay. Holds for
@@ -1051,13 +1153,23 @@ impl Client {
 
     pub fn force_relay(&mut self, on: bool) {
         self.relay_only = on;
-        if let Some(n) = self.net.as_mut() {
+        if let Some(n) = self.live.net().as_mut() {
             n.relay_only = on;
         }
     }
 
     pub fn net_candidates(&self) -> Vec<String> {
         self.candidates()
+    }
+
+    /// How long the game may go without [`Client::poll`] before the session
+    /// takes it for hung (default [`DEFAULT_HANG_LIMIT`]). Until then a thread
+    /// of the library keeps the room alive: peers, spectators and the server
+    /// see the game still there, and whatever arrives waits for the next
+    /// `poll`. After it, the room sees the game go as if it had closed (peers
+    /// within 15 s). `Duration::ZERO`: the game alone keeps the room alive.
+    pub fn set_hang_limit(&mut self, limit: Duration) {
+        lock(&self.live.polled).1 = limit;
     }
 
     pub fn next_event(&mut self) -> Option<Event> {
@@ -1073,7 +1185,8 @@ impl Client {
             None => {}
         }
         let Some(room) = self.room.as_mut() else { return };
-        let Some(net) = self.net.as_mut() else { return };
+        let mut net = self.live.net();
+        let Some(net) = net.as_mut() else { return };
         let spec = PeerSpec {
             room: room.id.clone(),
             account: p.account,
@@ -1099,7 +1212,7 @@ impl Client {
     }
 
     fn on_joined(&mut self, j: Joined, host: bool) {
-        if let Some(n) = self.net.as_mut() {
+        if let Some(n) = self.live.net().as_mut() {
             n.clear();
         }
         self.room = Some(RoomState {
@@ -1110,12 +1223,17 @@ impl Client {
             infos: HashMap::new(),
             retried: HashSet::new(),
             watching: HashSet::new(),
-            last_beat: Instant::now(),
             beat_ok: Instant::now(),
+        });
+        *lock(&self.live.beat) = (!is_lan_room(&j.room.id)).then(|| Beat {
+            room: j.room.id.clone(),
+            host,
+            last_beat: Instant::now(),
             // Not what we have now: the request carried what we had then, and
             // STUN may have answered since (then nobody would ever learn our
             // public address). One candidate update after each join instead.
             sent_candidates: Vec::new(),
+            tx: self.tx.clone(),
         });
         self.events.push_back(Event::RoomJoined { room: j.room.clone(), host });
         for p in &j.peers {
@@ -1134,7 +1252,7 @@ impl Client {
         room.retried.remove(&account);
         let watching = room.watching.remove(&account);
         if let Some(id) = room.peers.remove(&account) {
-            if let Some(n) = self.net.as_mut() {
+            if let Some(n) = self.live.net().as_mut() {
                 n.remove_peer(id);
             }
             self.events.push_back(if watching { Event::SpectatorLeft { peer: id, account } } else { Event::PeerLeft { peer: id, account } });
@@ -1170,7 +1288,7 @@ impl Client {
             ServerEvent::PeerJoined { room, peer } if in_room(&room, &self.room) => self.add_peer(&peer),
             ServerEvent::PeerLeft { room, account } if in_room(&room, &self.room) => self.drop_peer(account),
             ServerEvent::PeerCandidates { room, account, candidates } if in_room(&room, &self.room) => {
-                if let (Some(r), Some(n)) = (self.room.as_ref(), self.net.as_mut())
+                if let (Some(r), Some(n)) = (self.room.as_ref(), self.live.net().as_mut())
                     && let Some(id) = r.peers.get(&account)
                 {
                     n.update_candidates(*id, &candidates);
@@ -1178,7 +1296,7 @@ impl Client {
             }
             ServerEvent::RoomClosed { room } if in_room(&room, &self.room) => {
                 self.room = None;
-                if let Some(n) = self.net.as_mut() {
+                if let Some(n) = self.live.net().as_mut() {
                     n.clear();
                 }
                 self.events.push_back(Event::RoomClosed { room });
@@ -1186,7 +1304,7 @@ impl Client {
             }
             ServerEvent::Kicked { room, banned } if in_room(&room, &self.room) => {
                 self.room = None;
-                if let Some(n) = self.net.as_mut() {
+                if let Some(n) = self.live.net().as_mut() {
                     n.clear();
                 }
                 self.events.push_back(Event::Kicked { room, banned });
@@ -1206,8 +1324,10 @@ impl Client {
         }
     }
 
-    /// Process results, events and peer traffic. Call every frame.
+    /// Process results, events and peer traffic. Call every frame; a pause
+    /// (up to the hang limit) does no harm.
     pub fn poll(&mut self) {
+        lock(&self.live.polled).0 = Instant::now();
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Ready { info } => {
@@ -1219,7 +1339,7 @@ impl Client {
                                 // A LAN room goes on; the server's side waits.
                                 self.lan.server_net = Some(n);
                             } else {
-                                self.net = Some(n)
+                                *self.live.net() = Some(n)
                             }
                         }
                         Err(e) => {
@@ -1235,9 +1355,8 @@ impl Client {
                     for h in held {
                         self.handle_msg(h);
                     }
-                    if self.net.is_some()
-                        && let Some(then) = self.after_ready.take()
-                    {
+                    let ready = self.live.net().is_some();
+                    if ready && let Some(then) = self.after_ready.take() {
                         self.run_then(then);
                     }
                 }
@@ -1282,7 +1401,7 @@ impl Client {
                 // Only room traffic needs the UDP side; plain events (the
                 // offline login error above all) go out right away.
                 Msg::Event(e) => self.events.push_back(e),
-                m if self.net.is_none() => self.pending_net.push(m),
+                m if self.live.net().is_none() => self.pending_net.push(m),
                 m => self.handle_msg(m),
             }
         }
@@ -1293,14 +1412,17 @@ impl Client {
             n.poll();
             while n.next_event().is_some() {}
         }
-        if let Some(n) = self.net.as_mut() {
+        if let Some(n) = self.live.net().as_mut() {
             n.poll();
         }
         self.lan_poll();
-        if self.net.is_none() {
+        if self.live.net().is_none() {
             return;
         }
-        while let Some(e) = self.net.as_mut().and_then(|n| n.next_event()) {
+        loop {
+            // Not in the `while let`: its lock would last through the body.
+            let next = self.live.net().as_mut().and_then(|n| n.next_event());
+            let Some(e) = next else { break };
             match e {
                 NetEvent::Connected { peer, relayed } => {
                     if let Some(r) = self.room.as_mut() {
@@ -1333,23 +1455,17 @@ impl Client {
         if self.room.as_ref().is_some_and(|r| r.host && r.beat_ok.elapsed() > BEAT_LOST) {
             self.lose_room();
         }
-        let Some(net) = self.net.as_mut() else { return };
-        // Heartbeats (host) and candidate updates (STUN finished later).
-        let cands = net.candidates();
-        if let Some(r) = self.room.as_mut() {
-            let changed = cands != r.sent_candidates && !cands.is_empty();
-            if r.host && (r.last_beat.elapsed() > Duration::from_secs(15) || changed) {
-                // Peers we still know (connected or connecting); the server
-                // drops members missing from this list after a grace period.
-                let report = (r.last_beat.elapsed() > Duration::from_secs(15)).then(|| r.peers.keys().copied().collect::<Vec<i64>>());
-                r.last_beat = Instant::now();
-                let hb = Heartbeat { candidates: changed.then(|| cands.clone()), connected: report, ..Default::default() };
-                r.sent_candidates = cands.clone();
-                let _ = self.tx.send(Cmd::Heartbeat { room: r.id.clone(), hb });
-            } else if !r.host && changed {
-                r.sent_candidates = cands.clone();
-                let _ = self.tx.send(Cmd::Candidates { room: r.id.clone(), candidates: cands });
-            }
+        self.sync_beat();
+        if let Some(n) = self.live.net().as_ref() {
+            self.live.beat(n);
+        }
+    }
+
+    /// The keeper's heartbeat follows the room: none once we are out of it.
+    fn sync_beat(&self) {
+        let mut beat = lock(&self.live.beat);
+        if beat.as_ref().is_some_and(|b| self.room.as_ref().is_none_or(|r| r.id != b.room)) {
+            *beat = None;
         }
     }
 
@@ -1367,7 +1483,7 @@ impl Client {
     fn lose_room(&mut self) {
         let Some(r) = self.room.take() else { return };
         self.cmd(Cmd::Close(r.id.clone()));
-        if let Some(n) = self.net.as_mut() {
+        if let Some(n) = self.live.net().as_mut() {
             n.clear();
         }
         self.events.push_back(Event::Error {
@@ -1382,9 +1498,14 @@ impl Client {
     /// member (as far as we know) gets one fresh handshake: the game sees
     /// `PeerLeft` and then `PeerJoined` again. The server's `PeerLeft` ends it.
     fn on_lost(&mut self, peer: PeerId, bye: bool) {
-        let Some(net) = self.net.as_mut() else { return };
-        let account = net.peer_account(peer).unwrap_or(0);
-        net.remove_peer(peer);
+        let account = {
+            let mut net = self.live.net();
+            let Some(net) = net.as_mut() else { return };
+            // Gone already (the server's `PeerLeft` came first).
+            let Some(account) = net.peer_account(peer) else { return };
+            net.remove_peer(peer);
+            account
+        };
         let mut retry = None;
         let mut watching = false;
         if let Some(r) = self.room.as_mut()
@@ -1834,7 +1955,7 @@ mod tests {
         cfg.identity = Some(Arc::new(Identity::generate()));
         let mut c = Client::new(cfg).unwrap();
         let server_key = Identity::generate().public_hex();
-        c.net = Some(Net::new(c.identity.clone(), &["127.0.0.1:9".into()], &server_key).unwrap());
+        *c.live.net() = Some(Net::new(c.identity.clone(), &["127.0.0.1:9".into()], &server_key).unwrap());
         c
     }
 
