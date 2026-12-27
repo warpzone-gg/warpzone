@@ -459,6 +459,10 @@ pub struct Launch {
     /// Arguments that run the game's own first-start data import, if it has one.
     #[serde(default)]
     pub import: Vec<String>,
+    /// Package names the game's Android app had before `exec.android`: the
+    /// Android launcher tells a player who still has one (0.3.97).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub android_earlier: Vec<String>,
 }
 
 /// Most devices a descriptor may ask for in one room. A server allows at most
@@ -649,6 +653,12 @@ impl GameDescriptor {
             }
             if !i.hosted && !i.github.contains('/') {
                 return bad("install.github must be owner/repo (or install.hosted = true)".into());
+            }
+        }
+        for p in self.launch.iter().flat_map(|l| &l.android_earlier) {
+            let part = |s: &str| s.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !p.contains('.') || !p.split('.').all(part) || self.launch.as_ref().and_then(|l| l.exec.get("android")) == Some(p) {
+                return bad(format!("launch.android_earlier: {p} is not an earlier package name"));
             }
         }
         if let Some(r) = &self.rooms {
@@ -963,6 +973,17 @@ mod tests {
 
     fn check(src: &str) -> Result<(), String> {
         toml::from_str::<GameDescriptor>(src).map_err(|e| e.to_string())?.validate().map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn earlier_android_packages_are_package_names() {
+        let bare = "id = \"demo\"\nname = \"Demo\"\ntagline = \"A demo\"\n[launch]\nexec = { android = \"io.e.demo\" }\n";
+        let with = |s: &str| check(&format!("{bare}android_earlier = [{s}]\n"));
+        with("\"gg.e.demo_old\"").unwrap();
+        assert!(with("\"io.e.demo\"").is_err(), "the current package is not an earlier one");
+        assert!(with("\"demo\"").is_err());
+        assert!(with("\"gg.e.1demo\"").is_err());
+        assert!(with("\"gg.e..demo\"").is_err());
     }
 
     #[test]

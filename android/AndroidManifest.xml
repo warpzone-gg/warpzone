@@ -20,6 +20,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Which installer is a Warpzone launcher, whatever its id (automatic updates, 0.3.97). -->
+        <intent>
+            <action android:name="gg.warpzone.launcher.WARP" />
+        </intent>
     </queries>
 
     <application

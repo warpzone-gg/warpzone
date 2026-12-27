@@ -81,10 +81,11 @@ final class Installer {
      * Download, check and install. `key` names the install for {@link #reconfirm}
      * (a game id, "launcher"); with `whenInFront` the APK is only handed to
      * Android while the launcher is in front, so an automatic update never
-     * replaces a game the player is in.
+     * replaces a game the player is in. `expect`: the package the APK must be
+     * (the game's `launch.exec.android`), or null.
      */
     static void install(final Context ctx, final String key, final String label, final JSONObject release,
-            final JSONObject asset, final boolean launcher, final boolean whenInFront, final Listener l) {
+            final JSONObject asset, final boolean launcher, final String expect, final boolean whenInFront, final Listener l) {
         WzApp.pool.execute(() -> {
             try {
                 String name = asset.getString("name");
@@ -112,6 +113,11 @@ final class Installer {
                 PackageInfo pi = ctx.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
                 if (pi == null) throw new IOException(Tr.f("{0} is not a valid APK", name));
                 final String pkg = pi.packageName;
+                // An older release built as the game's earlier app (another package):
+                // installed, the game would still show as not installed (0.3.97).
+                if (expect != null && !expect.equals(pkg))
+                    throw new IOException(Tr.f("{0} {1} is another app ({2}), not {3}: not installed",
+                            label, release.optString("version"), pkg, expect));
                 final Runnable go = () -> {
                     try {
                         commit(ctx, apk, key, pkg, l);

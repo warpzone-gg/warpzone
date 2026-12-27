@@ -3,6 +3,27 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.97
+
+- Android: *Update games automatically* now only updates games Warpzone
+  installed. A game you installed yourself, from GitHub or elsewhere, keeps
+  updating the way it did; its page still offers *Update*, and once you use
+  it, Warpzone looks after that game from then on.
+- Android: when a game moved to a new app, its page tells you if the older
+  app is still on your device (with its own saves) and opens Android's page
+  for it. An older release that is still the old app is no longer installed
+  in its place.
+
+### Under the hood
+
+- Android launcher: `autoUpdate` passes over a game unless `Game.ours()`
+  (installing package is this launcher, or any app taking
+  `gg.warpzone.launcher.WARP`, now also in `<queries>`); before Android 11
+  through `getInstallerPackageName`. `Installer.install` takes the expected
+  package (`launch.exec.android`) and refuses an APK built as another.
+- Descriptors: `launch.android_earlier`, the game's earlier Android package
+  names (checked as package names, not the current one).
+
 ## 0.3.96
 
 - A game that is busy for a while — a big match opening on a slow computer —

@@ -657,7 +657,7 @@ public class MainActivity extends Activity {
         render();
         // A reload of the library (on return from Android's confirm dialog)
         // replaces the Game objects: follow the current one by id.
-        Installer.install(this, g.id, g.name, g.release, g.asset(), false, auto, new Installer.Listener() {
+        Installer.install(this, g.id, g.name, g.release, g.asset(), false, g.declaredPkg(), auto, new Installer.Listener() {
             private Game now() {
                 Game c = game(g.id);
                 return c != null ? c : g;
@@ -703,7 +703,7 @@ public class MainActivity extends Activity {
         if (auto ? !getPackageManager().canRequestPackageInstalls() : !mayInstall()) return;
         launcherBusy = Tr.t("Starting…");
         showBanner();
-        Installer.install(this, "launcher", "Warpzone", launcherRelease, launcherAsset, true, auto, new Installer.Listener() {
+        Installer.install(this, "launcher", "Warpzone", launcherRelease, launcherAsset, true, null, auto, new Installer.Listener() {
             @Override
             public void progress(String what, int pct) {
                 launcherBusy = what + (pct >= 0 ? " " + pct + "%" : "");
@@ -753,9 +753,11 @@ public class MainActivity extends Activity {
         for (Game g : games) if (g.busy != null) return;
         if (launcherBusy != null) return;
         // The game played last first (2026-11-29), then in the library's order.
+        // Only what a Warpzone launcher installed: a copy from GitHub or a store
+        // updates itself (0.3.97), as on the desktop only the launcher's folder does.
         Game next = null;
         for (Game g : games)
-            if (g.updateAvailable() && !autoFailed.contains(g.id) && (next == null || g.lastStarted() > next.lastStarted())) next = g;
+            if (g.updateAvailable() && !autoFailed.contains(g.id) && g.ours() && (next == null || g.lastStarted() > next.lastStarted())) next = g;
         if (next != null) {
             install(next, true);
             return;
@@ -1838,6 +1840,20 @@ public class MainActivity extends Activity {
                 : latest != null ? Tr.f("Version {0}", latest) + (g.asset() != null ? " · " + Util.mb(g.asset().optLong("size")) : "")
                         : Tr.t("No release yet");
         info.addView(Ui.text(ver, 13, g.updateAvailable() ? Ui.WARN : Ui.DIM), Ui.fill());
+        // The game's earlier app (`launch.android_earlier`) keeps its own saves: shown, never removed.
+        final String earlier = g.earlierInstalled();
+        if (earlier != null) {
+            LinearLayout er = Ui.row();
+            er.addView(Ui.text(Tr.t("An older app of this game is still on this device, with its own data."), 13, Ui.DIM), Ui.weight(1));
+            Ui.add(er, Ui.button(Tr.t("Show it"), false, v -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + earlier)));
+                } catch (Exception e) {
+                    toast(earlier);
+                }
+            }), Ui.wrap(), 8, 0);
+            Ui.add(info, er, Ui.fill(), 0, 6);
+        }
         head.addView(info, Ui.weight(1));
         Ui.add(body, head, Ui.fill(), 0, 16);
 

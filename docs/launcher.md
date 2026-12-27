@@ -948,7 +948,22 @@ Feedback tab and Settings. It shows **only games with an Android build**
   ([above](#installing-and-updating)): `<apk>.part` in the app's cache, picked up
   again within the try, and by the next try when the release's hash is the same.
 * Automatic updates go one at a time, the game started last first
-  (`started.<id>`), then in the library's order. A game whose
+  (`started.<id>`), then in the library's order. Only games a Warpzone
+  launcher installed (`Game.ours`: the installing package is this launcher or
+  one that takes `gg.warpzone.launcher.WARP`, i.e. any build of it whatever
+  its application id) update by themselves (0.3.97): a copy from GitHub, a
+  store or `adb install` stays with whoever installed it, as on the desktop
+  only what lies in the launcher's own folder updates. Its page still offers
+  *Update*; once that runs, the launcher is the installer and updates it
+  from then on.
+* An APK whose package is not the game's `launch.exec.android` (an older
+  release, from before the game's app id changed, that `?platform=android`
+  fell back to) is not installed (0.3.97): it would put the earlier app on
+  the device while the page still showed the game as not installed. A game
+  whose app id changed names its earlier ids in `launch.android_earlier`
+  ([descriptors](descriptors.md#launch--starting-the-game)); while one of them is still
+  installed, the page says so, with *Show it* opening Android's page for
+  that app. The launcher never removes it: it holds its own data. A game whose
   update is downloading still starts: a tap on its tile, or *Play now* on
   its page (the update installs once the launcher is in front again).
 * Updates by themselves (*Settings → Updates*, off by default):

@@ -191,6 +191,13 @@ and `host` arrive as the string-array extra `warpzone.args` of the launch
 intent (plus `warpzone.launched = true` and `warpzone.server`), see
 [integration](integration.md#android).
 
+A game whose Android app got a new package lists the earlier ones in
+`android_earlier = ["org.old.id"]` under `[launch]` (0.3.97): the Android
+launcher then tells a player who still has one that it is there, with its own
+data, and a button to Android's page for it; it never removes it. Releases
+built as the earlier app are not installed for this game any more
+([launcher](launcher.md#android)).
+
 ## `[rooms]`
 
 ```toml

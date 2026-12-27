@@ -131,6 +131,53 @@ final class Game {
         return p != null ? p.versionName : null;
     }
 
+    /**
+     * Whether a Warpzone launcher installed the game: this one, or one under
+     * another application id (every one takes `gg.warpzone.launcher.WARP`).
+     * A copy from GitHub, a store or adb belongs to whoever installed it, and
+     * automatic updates pass it over (0.3.97); "Update" on its page still works.
+     */
+    boolean ours() {
+        if (pkg == null) return false;
+        PackageManager pm = WzApp.app.getPackageManager();
+        String by;
+        try {
+            by = android.os.Build.VERSION.SDK_INT >= 30 ? pm.getInstallSourceInfo(pkg).getInstallingPackageName()
+                    : pm.getInstallerPackageName(pkg);
+        } catch (Exception e) {
+            return false;
+        }
+        if (by == null) return false;
+        if (by.equals(WzApp.app.getPackageName())) return true;
+        return !pm.queryIntentActivities(new Intent("gg.warpzone.launcher.WARP").setPackage(by), 0).isEmpty();
+    }
+
+    /** The package `launch.exec.android` names, or null. */
+    String declaredPkg() {
+        JSONObject exec = launch().optJSONObject("exec");
+        String p = exec != null ? exec.optString("android", "") : "";
+        return p.isEmpty() ? null : p;
+    }
+
+    /**
+     * An app the game had before its current package (`launch.android_earlier`)
+     * that is still on this device, with its own data: the page says so.
+     */
+    String earlierInstalled() {
+        JSONArray a = launch().optJSONArray("android_earlier");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            String p = a.optString(i, "");
+            if (p.isEmpty() || p.equals(pkg)) continue;
+            try {
+                WzApp.app.getPackageManager().getPackageInfo(p, 0);
+                return p;
+            } catch (PackageManager.NameNotFoundException e) {
+                // not here
+            }
+        }
+        return null;
+    }
+
     boolean updateAvailable() {
         String have = installedVersion(), latest = latestVersion();
         return have != null && asset() != null && Util.newer(latest, have);

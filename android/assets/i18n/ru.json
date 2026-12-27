@@ -8,6 +8,7 @@
  "Allow": "Разрешить",
  "Allow installing games": "Разрешить установку игр",
  "An account per player": "Аккаунт на игрока",
+ "An older app of this game is still on this device, with its own data.": "На этом устройстве ещё есть старое приложение этой игры со своими данными.",
  "Android asks once: let Warpzone install the games it downloads. Every install still asks you to confirm.": "Android спросит один раз: разрешить ли Warpzone устанавливать загруженные игры. Каждую установку всё равно нужно будет подтвердить.",
  "Android did not install it": "Android не установил её",
  "Android did not install it: {0}": "Android не установил её: {0}",
@@ -197,6 +198,7 @@
  "Shared settings": "Общие настройки",
  "Show all games": "Все игры",
  "Show details": "Показать подробности",
+ "Show it": "Показать",
  "Show only the installed games (“Show all games” beside Refresh brings back the others)": "Показывать только установленные игры («Все игры» рядом с «Обновить» вернёт остальные)",
  "Single player": "Одиночная игра",
  "Some games are still in a private beta; the beta key unlocks them.": "Некоторые игры пока в закрытой бете; бета-ключ открывает их.",
@@ -333,6 +335,7 @@
  ],
  "{0} removed from this device": "{0} убран с этого устройства",
  "{0} unlocked, {1} points": "Получено: {0}, очки: {1}",
+ "{0} {1} is another app ({2}), not {3}: not installed": "{0} {1} — другое приложение ({2}), не {3}: не установлено",
  "{0}% of {1}": "{0}% из {1}",
  "{1} / {0} player": "{1} / {0} игрок",
  "{1} / {0} players": [
