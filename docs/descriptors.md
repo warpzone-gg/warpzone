@@ -134,7 +134,19 @@ assets = { linux = "game-*-linux-x86_64.tar.gz", android = "game-*-android.apk" 
 The releases of a hosted game live on the Warpzone server itself, for private
 instances and games whose repository is private: `wz publish` ([cli](cli.md#publishing))
 puts them there, and no call goes to GitHub. Patterns and `unpack` work as above;
-`checksums` is not used. The newest release is the highest
+`checksums` is not used.
+
+**One program for everybody, files at GitHub** (2026-12-27). Make one program
+per system and give it to everybody: your website, GitHub and the launcher hand
+out the same file. A separate Warpzone build is not needed. If your releases are
+public on GitHub, leave the files there: `wz publish … --files-at
+https://github.com/<owner>/<repo>/releases/download/<tag>` tells the server
+names, sizes and hashes, and the launcher downloads from GitHub. Create the
+GitHub release first. Upload files to Warpzone only if they are not public
+elsewhere ([cli](cli.md#publishing); an example:
+[putting a game on Warpzone](putting-a-game-on-warpzone.md#6-a-github-actions-example)).
+
+The newest release is the highest
 [semver](https://semver.org) version; prereleases count only with
 `prerelease = true`. A published version never changes, except that a
 platform it has no build for may get one later (`wz publish --add`, 0.3.89:
@@ -367,7 +379,8 @@ bots = true                  # true | false | "n/a" (the game needs none)
 local_players = 12           # controllers on one machine
 local_modes = ["shared", "split", "side-by-side"]   # single-player games played together
 online_players = 16          # 0 = no online play
-online_native = false        # the original's own online play works too
+online_native = false        # plays with the original program's own online play
+online_direct = true         # LAN or a typed address, no service needed (0.3.98)
 archon = true                # several players control one faction
 view_toggle = "n/a"          # remote views as split screen ⇄ only your own
 resilient = true             # pause on drop, take over seats, AI takeover, join running games
@@ -401,7 +414,7 @@ unsupported (icon). Lists also take `false` (none) and `"n/a"`.
 
 | Key | Supported when | Partial (no icon) | Unsupported (icon) |
 |---|---|---|---|
-| `singleplayer`, `bots`, `online_native`, `archon`, `view_toggle`, `resilient`, `ladder`, `leaderboards`, `glyphs`, `accounts_per_seat`, `offline`, `bot_training`, `mods`, `warp`, `common_settings`, `platforms_equal`, `achievements`, `friends`, `spectators`, `replays`, `replay_resume` | `true` | — | `false` |
+| `singleplayer`, `bots`, `online_native`, `online_direct`, `archon`, `view_toggle`, `resilient`, `ladder`, `leaderboards`, `glyphs`, `accounts_per_seat`, `offline`, `bot_training`, `mods`, `warp`, `common_settings`, `platforms_equal`, `achievements`, `friends`, `spectators`, `replays`, `replay_resume` | `true` | — | `false` |
 | `local_players` | ≥ 12 | 2–11 | 1 |
 | `online_players` | ≥ 16 | 2–15 | 0 or 1 |
 | `local_modes` | all three | some | none |
@@ -442,21 +455,26 @@ Optional: how the engine was made, for projects that want to state it.
 
 ```toml
 [provenance]
-method = "observation"       # observation | fork
+method = "observation"       # observation | fork | port
 url = "https://github.com/owner/repo/blob/main/PROVENANCE.md"
 licence = "MIT OR Apache-2.0"
-# upstream = "https://github.com/owner/original"   # the project it was forked from
+# upstream = "https://github.com/owner/original"   # fork: the project it was forked from
+# sources = [                                      # port: the open projects it takes parts of
+#     { url = "https://github.com/owner/engine", licence = "GPL-2.0-or-later" },
+#     { url = "https://github.com/owner/netcode", licence = "MIT" },
+# ]
 ```
 
 | Key | Meaning |
 |---|---|
-| `method` | `observation` (written from observing the game) or `fork` (of another project) |
+| `method` | `observation` (written from observing the game), `fork` (of another project) or `port` (a new program that takes over parts of open projects, 0.3.98) |
 | `url` | https link to a `PROVENANCE.md` that describes it |
 | `licence` | SPDX id or expression of the engine |
 | `upstream` | https link to the project forked from; required for `fork`, refused otherwise |
+| `sources` | the open projects a `port` takes parts of, each `{ url, licence }` (https link, SPDX id or expression); required and non-empty for `port`, refused otherwise |
 
 Servers leave `provenance` and `achievements` out for clients before 0.2.1,
-which would reject them.
+which would reject them. Likewise `sources` for clients before 0.3.98.
 
 ## `[[achievements]]`
 

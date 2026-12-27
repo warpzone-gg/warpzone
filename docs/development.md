@@ -143,5 +143,7 @@ cargo zigbuild --release --target armv7-unknown-linux-musleabihf -p warpzone-ser
 * The protocol crate is the contract; change API types there first, then the
   server, then `docs/api.md`.
 * No chat, no free-text fields players can fill in: anything new that shows
-  player-written text to other players needs moderation designed first.
+  player-written text to other players needs moderation designed first. (A
+  game may have its own chat between people who know each other, never in
+  public or rated rooms: [recommended features](warpzone-game.md#chat).)
 * Keep the game library small and poll-driven; nothing may call into game code.

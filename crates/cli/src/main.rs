@@ -149,6 +149,8 @@ Moderation (moderator/reviewer keys):
                                  files); with --watch, again every SECS seconds
   close-report <id>
   feedback [game]                newest crash, problem and idea reports
+  feedback files <id> [DIR]      a report's files (picture, log, replay) into DIR
+                                 (default feedback-<id>); WARPZONE_PUBLISH_TOKEN of its game
   rename-user <old> <new>
   names <name>                   an account's name now and its former names
                                  (found by either)
@@ -771,6 +773,26 @@ fn main() {
             let client = warpzone_core::feedback::client_name("wz", env!("CARGO_PKG_VERSION"));
             let req = warpzone_core::feedback::request(arg(a, 1, "game"), arg(a, 2, "kind"), arg(a, 3, "title"), &detail, opt("--version"), &client);
             print(&ok(api(&server).feedback(&req)))
+        }
+        "feedback" if a.get(1).is_some_and(|x| x == "files") => {
+            let token = std::env::var("WARPZONE_PUBLISH_TOKEN").unwrap_or_default();
+            if token.trim().is_empty() {
+                die("WARPZONE_PUBLISH_TOKEN is not set");
+            }
+            let id: i64 = arg(a, 2, "report id").parse().unwrap_or_else(|_| die("id is a number"));
+            let dir = std::path::PathBuf::from(a.get(3).cloned().unwrap_or_else(|| format!("feedback-{id}")));
+            let files = ok(warpzone_core::publish::feedback_files(&server, token.trim(), id));
+            if files.is_empty() {
+                println!("report {id} has no files");
+                return;
+            }
+            ok(std::fs::create_dir_all(&dir).map_err(Into::into));
+            for f in files {
+                let bytes = ok(warpzone_core::publish::feedback_file(&server, token.trim(), id, &f.name));
+                let path = dir.join(&f.name);
+                ok(std::fs::write(&path, bytes).map_err(Into::into));
+                println!("{} ({} KiB)", path.display(), f.size.div_ceil(1024));
+            }
         }
         "feedback" => print(&ok(api(&server).feedback_list(a.get(1).map(String::as_str)))),
         "close-report" => print(&ok(api(&server).close_report(arg(a, 1, "id").parse().unwrap_or_else(|_| die("id is a number"))))),

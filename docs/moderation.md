@@ -1,6 +1,8 @@
 # Moderation
 
-Warpzone has deliberately little to moderate: no chat, no free-text room
+Warpzone has deliberately little to moderate: no chat of its own (a game may
+have one only between people who know each other: unlisted rooms, the local
+network, a direct address; never in public or rated rooms), no free-text room
 names, structured room audiences, no text in friend requests, no titles on
 replays. What remains is **mods** (every version is reviewed before it is
 public), **usernames**, **replays** and **reports**.

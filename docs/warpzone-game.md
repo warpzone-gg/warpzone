@@ -44,9 +44,18 @@ version of this page.
   the Steam Deck).
 * **Speed**: starts fast, runs at a locked frame rate on modest hardware
   (60 fps on mid-range phones and tablets), loads without stalls.
+* **One program for everybody**: one build per system, the same file on your
+  website, on GitHub and in the launcher; no separate Warpzone build. Public
+  GitHub releases stay where they are (`wz publish --files-at`,
+  [hosted releases](descriptors.md#hosted-releases)).
 * **Auto-updates**: releases published with `wz publish` reach players
-  through the launcher within minutes; a game started on its own can update
-  itself through the library ([updates](integration.md#7-updates-and-changelogs)).
+  through the launcher within minutes. A game may update itself. Exactly one
+  side does it: whoever installed the copy. On the desktop,
+  `.warpzone-managed` in the program's folder means the launcher did. On
+  Android, ask the system which app installed the package; being *started*
+  by the launcher does not count. Check each download against a published
+  hash, never update during a match, and let the player switch it off
+  ([updates](integration.md#7-updates-and-changelogs)).
 
 **Warpzone provides:** libwarpzone for Linux (x86_64, aarch64), Windows,
 macOS and Android, hosted releases per platform, and the launcher on every
@@ -111,10 +120,21 @@ glance:
 * the same icon wherever the game shows one (window icon, Windows `.exe`,
   PortMaster).
 
+A project with a logo of its own uses that instead (2026-12-27). It must be
+recognisable at 48 pixels, keep to the safe zone and have a `monochrome`
+layer.
+
 ## 2. The game, plus options
 
 * Enhancements are **options**: on by default where they do not change the
   game's rules, off where they change how the game plays.
+* **Presets** (2026-12-27). With more than a handful of options, offer
+  presets: the exact original, the original with obvious repairs, and a
+  modern one as the default that does not change how the game plays much.
+  Every option has a deliberate value in each. Mark each option as
+  **shared** (it changes the match; the host's value counts for all) or
+  **personal** (it changes only what one player sees). When in doubt, it is
+  shared.
 * **Vanilla mode**: started with `--warpzone-vanilla` (the launcher's
   *Vanilla* button, also on Android) the game runs without the warp UI, the
   Warpzone integration and the enhancements.
@@ -162,6 +182,12 @@ client and controller can at any time:
 * hand any of them to the **AI**, **idle** them, or **add / remove** them,
 * and new controllers and clients can **join the running game**.
 
+**A second way that is just as good** (2026-12-27). Two ways are fine. Small
+rounds pause for everybody. Large or long matches wait a short time, then a
+computer player takes over; the seat stays reserved, the others are told, and
+whoever returns goes on in their own place. If the host leaves, another player
+should take over.
+
 **Warpzone provides:** seats in the kit, which track who controls what across
 controllers and clients ([kit](kit.md#seats-resilient-multiplayer)).
 
@@ -198,6 +224,15 @@ mission to several factions.
 
 ## 5. Accounts, progress and settings
 
+* **Complete without the launcher.** Everything a player needs works inside
+  the game and in its own look: sign in, new account, link code, friends,
+  rooms, achievements. The launcher is a convenience, never a condition.
+* **Nothing goes to Warpzone before the player says yes.** Started on its
+  own, the game contacts Warpzone only after the player has chosen online
+  play, says in one sentence before that where online play runs and what is
+  sent, and has a setting that turns it off again. Started or installed by
+  the launcher, it does not ask. Never suggest the computer's user name as a
+  player name ([integration](integration.md#3-the-client-lifecycle)).
 * **One controller, one player, one Warpzone account.** In the game's setup
   screen where each controller picks its options, the **first option is the
   account**: every account on this machine, plus *enter a link code* and
@@ -216,13 +251,20 @@ mission to several factions.
   machine). On quit → ask whether to upload (also with "always"). **Big
   savegames** are offered for upload after playing and are then listed next
   to local saves to continue, downloaded when picked.
+* **Sync without questions** (2026-12-27), just as good as the prompts above:
+  instead of asking at start and on quit, a game may have one switch on its
+  account page, off until the player turns it on, if it can merge both sides
+  without losing anything. With the switch off nothing is sent or fetched.
+  Offer "delete everything in the account" beside it.
 * **Offline works.** Creating players, saving and loading are cached locally
   and sent to the server when it is reachable. **No daemons**: the launcher
   and the games do it while they run; the launcher is optional, so a game
   handles all of it on its own.
 * **Common settings** — display mode, resolution, music and effects volume
   (normalised across games) — are set once in the launcher for all games.
-  Default: borderless fullscreen window at the desktop resolution.
+  Default: borderless fullscreen window at the desktop resolution. They are
+  the game's default when the launcher started or installed it; started on
+  its own, a game uses its own settings (2026-12-27).
 
 **Warpzone provides:** accounts without passwords or e-mail, local players
 per seat, sync of settings, progress and savegames with an offline queue,
@@ -244,7 +286,8 @@ dependencies and installation on join ([mods](mods.md)).
 * The game's UI keeps its own look, changed where Warpzone features,
   platforms (touch, controller) and modernisation need it.
 * **Warp mode** drops everyone straight into the game: its own button in the
-  launcher and in the game's main menu. For the current set of players it
+  launcher and in the game's main menu (started on its own, without the
+  launcher, a game may leave the warp button out, 2026-12-27). For the current set of players it
   **resumes** where they left off (if a game was running) or **starts a game
   with the same settings as last time**.
 * In warp mode, START opens the **warp menu** ([warp-menu.md](warp-menu.md),
@@ -334,8 +377,8 @@ live spectating with a delay for ranked games
 ## 10. Languages
 
 * **What players read of the game's own interface** (menus, warp menu,
-  settings and hints) in **English, German, French, Spanish, Simplified
-  Chinese and Russian**; more are welcome.
+  settings and hints) in at least the six languages **English, German,
+  French, Spanish, Simplified Chinese and Russian**; more are welcome.
 * The game follows the launcher's language, then the system's, then English.
 * Bundle fonts that cover Cyrillic and Chinese, and make layouts survive
   German's long words.
@@ -343,6 +386,40 @@ live spectating with a delay for ranked games
 **Warpzone provides:** the launcher, the warp menu and the website in these
 six languages, and the language choice that games follow
 ([languages](integration.md#languages), [kit](kit.md#languages)).
+
+## 11. Good practice from the reference game
+
+[Wusel Engine](https://github.com/wusel-engine/wusel-engine) is the reference
+implementation of a Warpzone game (2026-12-27); where it departs from this page
+on purpose, this page follows it. Besides what is above:
+
+* Savegames of every released version load in every later one. Keep the old
+  formats and test them.
+* A test proves that nothing is sent before the player agrees
+  ([integration](integration.md#3-the-client-lifecycle)).
+* Remember people by account number, never by name: names change.
+* If a match needs another release, say which one, and fetch it if you can
+  ([rules numbers](integration.md#rules-numbers)).
+* A report page lets the player choose each part (words, picture, log, match)
+  and names where it goes ([reporting](integration.md#reporting-crashes-and-problems)).
+* Write release notes in the player's languages (`wz publish --notes notes.json`,
+  [cli](cli.md#publishing)).
+* Chat only where people know each other ([below](#chat)).
+
+Examples in its code: [`crates/wusel-engine/src/platform.rs`](https://github.com/wusel-engine/wusel-engine/blob/main/crates/wusel-engine/src/platform.rs)
+(one seam between game and service), [`warpzone/src/cloud.rs`](https://github.com/wusel-engine/wusel-engine/blob/main/warpzone/src/cloud.rs)
+(sync), [`warpzone/src/contact.rs`](https://github.com/wusel-engine/wusel-engine/blob/main/warpzone/src/contact.rs) (nothing before the
+player says yes), [`warpzone/src/release.rs`](https://github.com/wusel-engine/wusel-engine/blob/main/warpzone/src/release.rs) (rules
+numbers from the sources), [`packaging/warpzone/wusel-engine.toml`](https://github.com/wusel-engine/wusel-engine/blob/main/packaging/warpzone/wusel-engine.toml)
+(descriptor), [`.github/scripts/publish-warpzone.sh`](https://github.com/wusel-engine/wusel-engine/blob/main/.github/scripts/publish-warpzone.sh)
+(publishing with the files at GitHub).
+
+### Chat
+
+Warpzone itself has no chat. A game may offer free text between people who
+know each other: in unlisted rooms, on the local network and over a direct
+address. Public and rated rooms have none, and the game enforces that when it
+receives a message, too, not only in its menu.
 
 ## The checklist (descriptor `[features]`)
 
@@ -353,7 +430,8 @@ six languages, and the language choice that games follow
 | `local_players` | ≥ 12 |
 | `local_modes` | `shared`, `split`, `side-by-side` where they apply |
 | `online_players` | ≥ 16 |
-| `online_native` | the game's own online play too, where it has one |
+| `online_native` | plays with the original program's own online play |
+| `online_direct` | LAN or a typed address, no service needed (0.3.98) |
 | `archon` | several players on one faction (strategy) |
 | `view_toggle` | split remote views ⇄ own view |
 | `resilient` | pause, reassign, AI takeover, join running games |

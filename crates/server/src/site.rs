@@ -57,6 +57,7 @@ fn icon_body(key: &str) -> &'static str {
         "online_native" => {
             r#"<circle cx="10" cy="4.5" r="2"/><circle cx="4.5" cy="15" r="2"/><circle cx="15.5" cy="15" r="2"/><path d="M9 6.3l-3.5 6.9M11 6.3l3.5 6.9M6.5 15h7"/>"#
         }
+        "online_direct" => r#"<rect x="2" y="2.5" width="8" height="6" rx="1"/><rect x="10" y="11.5" width="8" height="6" rx="1"/><path d="M6 8.5v6h4"/>"#,
         "archon" => {
             r#"<path d="M10 2.5L16 5v5c0 3.6-2.6 6.3-6 7.5-3.4-1.2-6-3.9-6-7.5V5z"/><circle cx="8" cy="8.8" r="1.4"/><circle cx="12" cy="8.8" r="1.4"/><path d="M6.6 13.2c.5-1.3 1.8-2 3.4-2s2.9.7 3.4 2"/>"#
         }

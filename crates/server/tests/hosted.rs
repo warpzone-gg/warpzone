@@ -813,3 +813,32 @@ fn files_that_lie_elsewhere() {
     let e = publish::add(&s.url, TOKEN, "demo", "0.1.0", &[mac], Some(&base("v0.1.0")), &mut |_| {}).unwrap_err();
     assert!(e.to_string().contains("matches no platform"), "{e}");
 }
+
+#[test]
+fn a_report_carries_files_that_only_a_publish_token_reads() {
+    use warpzone_protocol::api::{FeedbackFile, FeedbackResponse, ServerInfo};
+    let s = start(true);
+    let info: ServerInfo = json(get(&s, "/api/v1/info", ""));
+    assert!(info.features.iter().any(|f| f == "feedback_files"));
+    let l = info.limits.feedback_files.expect("limits");
+    let report = br#"{"game": "warpzone", "kind": "bug", "title": "timer covers messages", "detail": "files: picture.png log.txt"}"#;
+    let r: FeedbackResponse = json(send(&s, request("POST", "/api/v1/feedback", None, "Content-Type: application/json\r\n", report)));
+    let key = r.upload_key.expect("a key for a new report");
+    let put = |name: &str, key: &str, body: &[u8]| send(&s, request("PUT", &format!("/api/v1/feedback/{}/files/{name}", r.id), None, &format!("x-upload-key: {key}\r\n"), body)).0;
+    assert_eq!(put("picture.png", &key, b"\x89PNG..."), 200);
+    assert_eq!(put("log.txt", &key, b"line 1\n"), 200);
+    assert_eq!(put("log.txt", "wrong", b"x"), 403);
+    assert_eq!(put(".key", &key, b"x"), 400);
+    assert_eq!(put("big.bin", &key, &vec![0u8; l.each as usize + 1]), 413);
+    // The same report again is counted and gets no key.
+    let again: FeedbackResponse = json(send(&s, request("POST", "/api/v1/feedback", None, "Content-Type: application/json\r\n", report)));
+    assert!(again.duplicate && again.upload_key.is_none());
+    // Reading takes a publish token.
+    let list = format!("/api/v1/feedback/{}/files", r.id);
+    assert_eq!(send(&s, request("GET", &list, None, "", b"")).0, 401);
+    let files: Vec<FeedbackFile> = json(send(&s, request("GET", &list, Some(TOKEN), "", b"")));
+    assert_eq!(files.iter().map(|f| (f.name.as_str(), f.size)).collect::<Vec<_>>(), [("log.txt", 7), ("picture.png", 7)]);
+    let got = send(&s, request("GET", &format!("{list}/log.txt"), Some(TOKEN), "", b""));
+    assert_eq!((got.0, got.2.as_slice()), (200, &b"line 1\n"[..]));
+    assert_eq!(send(&s, request("GET", &format!("{list}/.key"), Some(TOKEN), "", b"")).0, 404);
+}

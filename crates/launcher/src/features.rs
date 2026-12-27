@@ -107,6 +107,15 @@ pub fn icon(p: &Painter, c: Pos2, size: f32, key: &str, col: Color32, hole: Colo
             pin(3.6, -4.1, 1.2);
             pin(3.6, 4.1, 1.2);
         }
+        "online_direct" => {
+            // Two machines and the cable between them: no server.
+            fill(r(-8.0, -7.0, -1.0, -1.5), 1.2);
+            cut(r(-6.6, -5.6, -2.4, -2.9), 0.0);
+            fill(r(1.0, 1.5, 8.0, 7.0), 1.2);
+            cut(r(2.4, 2.9, 6.6, 5.6), 0.0);
+            p.line_segment([v(-4.5, -1.5), v(-4.5, 4.25)], line(1.4, col));
+            p.line_segment([v(-4.5, 4.25), v(1.0, 4.25)], line(1.4, col));
+        }
         "archon" => {
             // Two players, one body: several people control one faction.
             dot(-3.7, -3.8, 2.6);
@@ -335,6 +344,7 @@ fn has_icon(key: &str) -> bool {
             | "local_modes"
             | "online_players"
             | "online_native"
+            | "online_direct"
             | "archon"
             | "view_toggle"
             | "resilient"

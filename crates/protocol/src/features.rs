@@ -155,9 +155,13 @@ pub struct Features {
     /// Players in one online game (baseline: 16; 0 = no online play).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub online_players: Option<u32>,
-    /// The original's own online play works too.
+    /// Plays with the original program's own online play (0.3.98: only that).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub online_native: Option<Support>,
+    /// Online play that needs no service at all: the local network or a
+    /// typed address (0.3.98).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online_direct: Option<Support>,
     /// Several players control one seat/faction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archon: Option<Support>,
@@ -270,7 +274,8 @@ pub const BASELINE: &[Baseline] = &[
     b("local_players", "Players on one screen", "At least twelve controllers on one machine."),
     b("local_modes", "Couch modes", "Single-player games played together: one shared screen, split screen, or side by side."),
     b("online_players", "Online players", "At least sixteen players online, mixed with local players."),
-    b("online_native", "Original online play", "The original game's own online play works too."),
+    b("online_native", "Original online play", "Plays with the original game's own online play."),
+    b("online_direct", "Direct play", "Plays over the local network or a typed address, without any service."),
     b("archon", "Archon mode", "Several players control the same faction or character."),
     b("view_toggle", "View toggle", "One button switches between everyone's views and only your own."),
     b("resilient", "Drop-in, drop-out", "A dropped player pauses the game; anyone can take over a seat, hand it to a bot or join a running game."),
@@ -428,6 +433,7 @@ impl Features {
                 "local_modes" => listed(&self.local_modes, LOCAL_MODES),
                 "online_players" => count(self.online_players, ONLINE_BASELINE),
                 "online_native" => plain(self.online_native),
+                "online_direct" => plain(self.online_direct),
                 "archon" => plain(self.archon),
                 "view_toggle" => plain(self.view_toggle),
                 "resilient" => plain(self.resilient),
@@ -592,6 +598,7 @@ mod tests {
             local_modes = ["shared", "split", "side-by-side"]
             online_players = 16
             online_native = false
+            online_direct = true
             archon = true
             view_toggle = "n/a"
             resilient = true

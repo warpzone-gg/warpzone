@@ -47,11 +47,18 @@ itself is made, and what it is based on, is up to its project.
    ([putting a game on Warpzone](https://github.com/warpzone-gg/warpzone/blob/main/docs/putting-a-game-on-warpzone.md)).
    The game is then in every Warpzone launcher within minutes, with
    auto-updates. Raise the version for every release: a published version
-   never changes.
+   never changes. Make one program per system for everybody (no separate
+   Warpzone build); when the releases are public on GitHub, create the
+   GitHub release first and publish with `--files-at
+   https://github.com/<owner>/<repo>/releases/download/<tag>`, so the
+   launcher downloads from GitHub and Warpzone keeps only names, sizes and
+   hashes.
 
 ## Checklist before the first release
 
 - [ ] Builds for Linux, Windows and macOS (and Android where it fits) from CI
+- [ ] One program per system for everybody; public GitHub releases published with `--files-at`
+- [ ] Contacts Warpzone only after the player chose online play (or the launcher started it)
 - [ ] Plays from the player's own files where it needs any, found by the launcher (`[[data]]`)
 - [ ] Single player, local multiplayer, online over Warpzone
 - [ ] `[features]` filled in honestly

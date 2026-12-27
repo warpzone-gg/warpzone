@@ -114,6 +114,7 @@ async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
             "leaderboards",
             "mods",
             "feedback",
+            "feedback_files",
             "sync",
             "local_players",
             "local_players_update",
@@ -145,6 +146,7 @@ async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
             max_datagram: warpzone_protocol::MAX_DATAGRAM as u32,
             max_mod_mb: s.games.read().unwrap().by_id.values().filter_map(|g| g.mods.as_ref()).map(|m| m.max_size_mb).max().unwrap_or(0),
             max_match_replay_kb: s.cfg.limits.max_match_replay_kb,
+            feedback_files: Some(feedback::FILE_LIMITS),
         },
         beta: s.cfg.public_games.as_ref().map(|_| access::beta()),
     })
@@ -213,7 +215,13 @@ fn for_client(headers: &HeaderMap, mut v: serde_json::Value) -> serde_json::Valu
     // from then on); 0.2.1 provenance and achievements; 0.3.1 install.hosted;
     // 0.3.6 data.android_zip; 0.3.7 tile; 0.3.28 data.copy; 0.3.35
     // achievements.scope; 0.3.83 plays; 0.3.87 the `<text>_i18n` maps; 0.3.92
-    // achievements.goal and .series.
+    // achievements.goal and .series; 0.3.98 provenance.sources.
+    if !before(3, 98) {
+        return v;
+    }
+    if let Some(p) = v.get_mut("provenance").and_then(|p| p.as_object_mut()) {
+        p.remove("sources");
+    }
     if !before(3, 92) {
         return v;
     }
@@ -516,6 +524,11 @@ pub fn router(state: AppState) -> Router {
         .route("/games/{game}/lockfiles/{hash}", get(modstore::get_lockfile))
         .route("/reports", post(modstore::report))
         .route("/feedback", post(feedback::submit))
+        .route("/feedback/{id}/files", get(feedback::list_files))
+        .route(
+            "/feedback/{id}/files/{name}",
+            get(feedback::get_file).put(feedback::put_file).layer(DefaultBodyLimit::max(feedback::FILE_LIMITS.each as usize + 1024)),
+        )
         .route("/moderation/queue", get(modstore::queue))
         .route("/moderation/mods/{game}/{name}/{version}", post(modstore::decide))
         .route("/moderation/feedback", get(feedback::list))
@@ -611,9 +624,11 @@ async fn check_elsewhere(state: AppState) {
 const FEEDBACK_PRUNE_TICKS: u64 = 86_400 / 10;
 
 fn prune_feedback(state: &AppState) {
-    if let Err(e) = feedback::prune(&state.db(), warpzone_protocol::now()) {
+    let t = warpzone_protocol::now();
+    if let Err(e) = feedback::prune(&state.db(), t) {
         log::error!("pruning feedback: {e}");
     }
+    feedback::prune_files(&state.cfg.data_dir.join("feedback"), &state.db(), t);
 }
 
 fn check_games(dir: &str) -> i32 {

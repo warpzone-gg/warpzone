@@ -687,7 +687,7 @@ const PROJECT_FIELD: &str = "lane";
 #[test]
 fn feedback_is_kept_counted_and_passed_on() {
     let (url, got) = receiver();
-    let s = start_with(&format!("[feedback]\nurl = \"{url}\"\nprojects = {{ demo = \"demo-project\" }}\nper_ip_per_hour = 3\n"));
+    let s = start_with(&format!("[feedback]\nurl = \"{url}\"\nprojects = {{ demo = \"demo-project\" }}\nper_ip_per_hour = 3\nforward_after_s = 0\n"));
     let anon = Api::new(&s.url, Arc::new(Identity::generate()));
     let crash = warpzone_core::feedback::request("demo", "crash", "ended with signal 11 (SIGSEGV)", "stack…", Some("1.0.0"), "test");
     let first = anon.feedback(&crash).unwrap();

@@ -117,7 +117,8 @@ pub struct GameDescriptor {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Provenance {
-    /// `observation` or `fork`.
+    /// `observation`, `fork` or `port` (0.3.98: a new program that takes
+    /// over parts of open projects).
     pub method: String,
     /// https link to the repository's `PROVENANCE.md`.
     pub url: String,
@@ -126,6 +127,19 @@ pub struct Provenance {
     /// `fork` only: the project it was forked from (https).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upstream: Option<String>,
+    /// `port` only, and required there: the open projects it takes parts of.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<Source>,
+}
+
+/// `[provenance] sources`: one open project a port takes parts of.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Source {
+    /// https link to the project.
+    pub url: String,
+    /// SPDX licence id or expression of the parts taken.
+    pub licence: String,
 }
 
 /// `[[achievements]]`: one thing a player can earn. Names and descriptions are
@@ -774,16 +788,29 @@ impl GameDescriptor {
         if !p.url.starts_with("https://") || !p.url.ends_with("/PROVENANCE.md") {
             return Err("provenance.url must be an https link to the repository's PROVENANCE.md".into());
         }
-        let spdx = !p.licence.is_empty() && p.licence.len() <= 64 && p.licence.chars().all(|c| c.is_ascii_alphanumeric() || " .-+()".contains(c));
-        if !spdx {
+        let spdx = |l: &str| !l.is_empty() && l.len() <= 64 && l.chars().all(|c| c.is_ascii_alphanumeric() || " .-+()".contains(c));
+        if !spdx(&p.licence) {
             return Err("provenance.licence must be an SPDX id".into());
         }
+        for s in &p.sources {
+            if !s.url.starts_with("https://") {
+                return Err(format!("provenance.sources: {} is not an https link", s.url));
+            }
+            if !spdx(&s.licence) {
+                return Err(format!("provenance.sources: the licence of {} must be an SPDX id", s.url));
+            }
+        }
+        if p.method != "port" && !p.sources.is_empty() {
+            return Err("provenance.sources is only for method = \"port\"".into());
+        }
         match (p.method.as_str(), &p.upstream) {
-            ("observation", None) => Ok(()),
-            ("observation", Some(_)) => Err("provenance.upstream is only for method = \"fork\"".into()),
             ("fork", Some(u)) if u.starts_with("https://") => Ok(()),
             ("fork", _) => Err("provenance: a fork needs an https upstream".into()),
-            (m, _) => Err(format!("provenance.method must be observation or fork, not {m}")),
+            ("observation" | "port", Some(_)) => Err("provenance.upstream is only for method = \"fork\"".into()),
+            ("observation", None) => Ok(()),
+            ("port", None) if p.sources.is_empty() => Err("provenance: a port lists its sources (url and licence)".into()),
+            ("port", None) => Ok(()),
+            (m, _) => Err(format!("provenance.method must be observation, fork or port, not {m}")),
         }
     }
 
@@ -998,7 +1025,21 @@ mod tests {
         with(&format!("method = \"fork\"\nupstream = \"https://e.org/up\"\n{url}")).unwrap();
         assert!(with(&format!("method = \"fork\"\n{url}")).unwrap_err().contains("upstream"));
         assert!(with(&format!("method = \"observation\"\nupstream = \"https://e.org/up\"\n{url}")).is_err());
-        assert!(with(&format!("method = \"decompilation\"\n{url}")).unwrap_err().contains("observation or fork"));
+        assert!(with(&format!("method = \"decompilation\"\n{url}")).unwrap_err().contains("observation, fork or port"));
+        // A port (0.3.98) lists the open projects it takes parts of, and only a port does.
+        let src = "sources = [{ url = \"https://e.org/a\", licence = \"GPL-2.0-or-later\" }, { url = \"https://e.org/b\", licence = \"MIT\" }]";
+        with(&format!("method = \"port\"\n{url}\n{src}")).unwrap();
+        assert!(with(&format!("method = \"port\"\n{url}")).unwrap_err().contains("sources"));
+        assert!(with(&format!("method = \"port\"\n{url}\nsources = []")).unwrap_err().contains("sources"));
+        assert!(with(&format!("method = \"observation\"\n{url}\n{src}")).unwrap_err().contains("only for method = \"port\""));
+        assert!(with(&format!("method = \"fork\"\nupstream = \"https://e.org/up\"\n{url}\n{src}")).is_err());
+        assert!(with(&format!("method = \"port\"\nupstream = \"https://e.org/up\"\n{url}\n{src}")).is_err());
+        assert!(with(&format!("method = \"port\"\n{url}\nsources = [{{ url = \"http://e.org/a\", licence = \"MIT\" }}]")).is_err());
+        assert!(with(&format!("method = \"port\"\n{url}\nsources = [{{ url = \"https://e.org/a\", licence = \"no, licence\" }}]")).is_err());
+        assert!(with(&format!("method = \"port\"\n{url}\nsources = [{{ url = \"https://e.org/a\" }}]")).is_err(), "licence is required");
+        // Without sources nothing new is serialized, so older clients read it as before.
+        let obs: GameDescriptor = toml::from_str(&format!("{bare}[provenance]\nmethod = \"observation\"\n{url}\n")).unwrap();
+        assert!(!serde_json::to_string(&obs).unwrap().contains("sources"));
         assert!(with("method = \"observation\"\nurl = \"http://e.org/PROVENANCE.md\"\nlicence = \"MIT\"").is_err());
         assert!(with("method = \"observation\"\nurl = \"https://e.org/README.md\"\nlicence = \"MIT\"").is_err());
         assert!(with("method = \"observation\"\nurl = \"https://e.org/PROVENANCE.md\"\nlicence = \"not, a licence\"").is_err());

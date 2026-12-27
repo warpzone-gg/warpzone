@@ -53,6 +53,7 @@
  "Delete {0}, its ratings, scores and friends for good — on every device? This cannot be undone. To only stop playing as {0} here, unlink this device instead.": "Supprimer définitivement {0}, ses cotes, ses scores et ses amis — sur tous les appareils ? C'est irréversible. Pour seulement arrêter de jouer en tant que {0} ici, dissociez plutôt cet appareil.",
  "Delete {0}?": "Supprimer {0} ?",
  "Deleting…": "Suppression…",
+ "Direct play": "Jeu direct",
  "Downloading {0} · {1}": "Téléchargement de {0} · {1}",
  "Drop-in, drop-out": "Arrivées et départs libres",
  "Earn it to see what it is.": "Obtenez-le pour voir ce que c'est.",

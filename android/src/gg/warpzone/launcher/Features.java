@@ -32,7 +32,8 @@ final class Features {
             {"local_players", Tr.k("Players on one screen"), "At least twelve controllers on one machine."},
             {"local_modes", Tr.k("Couch modes"), "Single-player games played together: one shared screen, split screen, or side by side."},
             {"online_players", Tr.k("Online players"), "At least sixteen players online, mixed with local players."},
-            {"online_native", Tr.k("Original online play"), "The original game's own online play works too."},
+            {"online_native", Tr.k("Original online play"), "Plays with the original game's own online play."},
+            {"online_direct", Tr.k("Direct play"), "Plays over the local network or a typed address, without any service."},
             {"archon", Tr.k("Archon mode"), "Several players control the same faction or character."},
             {"view_toggle", Tr.k("View toggle"), "One button switches between everyone's views and only your own."},
             {"resilient", Tr.k("Drop-in, drop-out"), "A dropped player pauses the game; anyone can take over a seat, hand it to a bot or join a running game."},
@@ -236,6 +237,15 @@ final class Features {
                 i.cut(-4.6f, 3.5f, 0.6f, 4.7f, 0);
                 i.pin(3.6f, -4.1f, 1.2f);
                 i.pin(3.6f, 4.1f, 1.2f);
+                break;
+            case "online_direct":
+                // Two machines and the cable between them: no server.
+                i.fill(-8, -7, -1, -1.5f, 1.2f);
+                i.cut(-6.6f, -5.6f, -2.4f, -2.9f, 0);
+                i.fill(1, 1.5f, 8, 7, 1.2f);
+                i.cut(2.4f, 2.9f, 6.6f, 5.6f, 0);
+                i.line(-4.5f, -1.5f, -4.5f, 4.25f, 1.4f, col);
+                i.line(-4.5f, 4.25f, 1, 4.25f, 1.4f, col);
                 break;
             case "archon":
                 i.dot(-3.7f, -3.8f, 2.6f);

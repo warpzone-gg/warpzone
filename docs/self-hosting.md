@@ -133,6 +133,12 @@ webhook, your own queue) can take both:
 | `projects` | `{}` | game id → project, e.g. `{ my-game = "my-project" }`, for receivers that sort by project; a game without an entry is sent with its id as the project |
 | `per_ip_per_hour` | 10 | reports one address may send |
 | `forward_per_hour` | 30 | reports passed on per hour in total; the rest are only kept |
+| `forward_after_s` | 90 | seconds a new report waits before it is passed on, so the files the game sends right after it (0.3.98) are named in it |
+
+A report may carry files (a picture, a log, a replay: 6 files, 16 MiB each,
+24 MiB in all), stored under `data_dir/feedback/<id>/` for 30 days and 1 GiB for
+all reports together; the publish token of the report's game reads them
+(`wz feedback files <id>`).
 
 `[catalog]` — descriptors (and their art) fetched from a GitHub repository
 and merged with `games_dir`, so a descriptor committed there is live within

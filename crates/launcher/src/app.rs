@@ -1670,6 +1670,8 @@ impl App {
         if let Some(exe) = &self.exe {
             env.push(("WARPZONE_LAUNCHER".to_string(), exe.display().to_string()));
         }
+        // The player's crash-report choice, for a game that follows it (2026-12-27).
+        env.push(("WARPZONE_CRASH_REPORTS".to_string(), if self.settings.crash_reports { "1" } else { "0" }.to_string()));
         env
     }
 
@@ -2660,10 +2662,18 @@ pub(crate) fn hosts_spectators(desc: &GameDescriptor) -> bool {
 /// the newest the server keeps.
 fn build_for_rules(api: &warpzone_core::api::Api, game: &str, rules: &str) -> Option<String> {
     let current = install::installed(game)?;
-    if current.rules.iter().any(|r| r == rules) {
-        return None;
+    build_with_rules(api, game, rules).filter(|v| *v != current.version)
+}
+
+/// A version of `game` with rules number `rules`: the current build when it
+/// has it, else the installed one installed last, else the newest the server
+/// keeps; `None` when no release has it.
+pub(crate) fn build_with_rules(api: &warpzone_core::api::Api, game: &str, rules: &str) -> Option<String> {
+    let has = |i: &install::Installed| i.rules.iter().any(|r| r == rules);
+    if let Some(current) = install::installed(game).filter(|c| has(c)) {
+        return Some(current.version);
     }
-    let mut here: Vec<_> = install::installed_versions(game).into_iter().filter(|i| i.rules.iter().any(|r| r == rules)).collect();
+    let mut here: Vec<_> = install::installed_versions(game).into_iter().filter(|i| has(i)).collect();
     here.sort_by_key(|i| std::cmp::Reverse(i.installed));
     if let Some(i) = here.first() {
         return Some(i.version.clone());

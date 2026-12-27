@@ -175,6 +175,17 @@ while (wz_next_event(wz, &e)) {
 wz_destroy(wz);                  /* leaves or closes the current room */
 ```
 
+**Nothing goes to Warpzone before the player says yes** (2026-12-27). Started on
+its own, a game contacts Warpzone only after the player has chosen online play.
+Until then it creates no key and no account and sends no request. Say in one
+sentence, before the yes, where online play runs and what is sent, and offer a
+setting that turns it off again. Create the client (`wz_create`) after the yes.
+Achievements earned earlier may be kept on the machine and handed in then.
+Started or installed by the launcher, the game does not ask: the player has
+chosen Warpzone already (`wz_handle_launch`'s arguments, `WARPZONE_*` in the
+environment, `.warpzone-managed` beside the program, or on Android the launcher
+as installer, [below](#7-updates-and-changelogs)).
+
 Rules that keep it simple:
 
 * Call every `wz_*` function from your game thread. The library runs
@@ -199,13 +210,14 @@ Rules that keep it simple:
 
 ### Usernames
 
-On first start a device has a key but no username:
+On the first `wz_create` a device has a key but no username:
 `WZ_EVENT_LOGGED_IN` carries `"account": null`. Ask the player for a name
 (3–16 letters, digits, `_` or `-`) and call `wz_register(wz, name)`; the
 result is `WZ_EVENT_REGISTERED` or `WZ_EVENT_ERROR` with a message you can
 show as-is ("that username is taken"). The identity is shared with the
 launcher and every other Warpzone game of this user, so most players only do
-this once. `wz_username()` returns the current name.
+this once. `wz_username()` returns the current name. Never suggest the
+computer's user name as a player name; it is often a real name.
 
 That identity is the machine's **primary** account. For local multiplayer,
 every player at the machine can have their own account: see
@@ -406,11 +418,14 @@ those whose `rules` is not one of yours, otherwise those with another
 
 ### Rules numbers
 
-A game that releases often, mostly without touching its simulation, need not
-split its players by version. Give every release a **rules number**: a short
-opaque string (1–40 of `A-Z a-z 0-9 . _ - +`) that changes only when the
+Give every release rules numbers (2026-12-27). Rooms, queues and replays go by
+them; the version counts only where there are none. A **rules number** is a
+short opaque string (1–40 of `A-Z a-z 0-9 . _ - +`) that changes only when the
 simulation or the network messages do. Builds with the same rules number play
-together whatever their `game_version`.
+together whatever their `game_version`, so a game that releases often need not
+split its players by version. Best compute the number from the sources that
+the simulation runs through (a hash of those files at build time), so that
+nobody can forget to raise it.
 
 ```c
 wz_set_rules(wz, "4");           /* once, after wz_create; the same as wz publish --rules 4 */
@@ -916,8 +931,12 @@ let args = warpzone_kit::replay::ReplayLaunch::Watch { file }.args();
 warpzone_core::install::launch(&desc, &inst, &args)?;
 ```
 
-So never delete a GitHub release of a game with replays, and let your game compare
-`build` and `data_hash` in the header with its own before it plays one.
+With a `rules` field in the header (0.3.98), the launcher starts any build with
+that rules number instead: the current one if it has it, else an installed one,
+else the newest the server keeps for it; only without one is it the exact
+`game_version`. So never delete a GitHub release of a game with replays, and let
+your game compare `rules` (or, without it, `build`) and `data_hash` in the header
+with its own before it plays one.
 
 Upload with `wz_replay_upload(account, game, path, server)`; the size limit is
 `limits.max_match_replay_kb` in `/api/v1/info`. The uploader must be among the
@@ -1005,9 +1024,16 @@ wz_check_update(wz);
 * Show `changes[].notes` (Markdown from your GitHub release) on the first
   start of a new version, and an "update available" hint when
   `update_available` is true.
-* If your game has its own updater: when its install directory contains
-  `.warpzone-managed`, the launcher installed it and keeps it updated —
-  **your updater must stay silent** then. Standalone installs keep yours.
+* **A game may update itself** (2026-12-27). Exactly one side does it: whoever
+  installed the copy. On the desktop, `.warpzone-managed` in the program's
+  folder means the launcher did, and **your updater stays silent** then. On
+  Android, ask the system which app installed the package
+  (`PackageManager.getInstallSourceInfo(...).installingPackageName`, before
+  API 30 `getInstallerPackageName`): a Warpzone launcher is any package that
+  takes the action `gg.warpzone.launcher.WARP`, whatever its application id,
+  as the launcher's own check does ([launcher](launcher.md)); being *started*
+  by the launcher does not count. Check each download against a published
+  hash, never update during a match, and let the player switch it off.
 
 ## Reporting crashes and problems
 
@@ -1032,6 +1058,20 @@ wz_report_problem(NULL, "my-game", "1.2.0", "crash",
 * Started from the launcher, a crashing game (killed by a signal, a non-zero
   exit) is already reported with its last log lines; your own reports add
   what only the game knows (a stack, the state it was in).
+* **Consent** (2026-12-27). Send no crash report before the player has seen
+  that the game does so and could switch it off. Say beside the switch what is
+  sent and where it goes, above all if others can read it there. Remove names,
+  paths and addresses. Without consent to online play, a report to Warpzone
+  must not carry the account. Started by the launcher, the game finds the
+  player's choice there in `WARPZONE_CRASH_REPORTS` (`1` or `0`, 0.3.98) and
+  should follow it.
+* **Files** (0.3.98): a report may carry up to 6 files (a picture, a log, the
+  match's replay; 16 MiB each, 24 MiB in all, `limits.feedback_files` in
+  `/api/v1/info`, feature `feedback_files`). `POST /api/v1/feedback` answers
+  with an `upload_key`; then `PUT /api/v1/feedback/{id}/files/{name}` each file
+  with the header `x-upload-key`, within an hour ([api](api.md)). The game's
+  maintainers fetch them with `wz feedback files <game> <id>` and the game's
+  publish token.
 * No libwarpzone? `wz report <game> crash "<title>" --detail file`, or POST
   to `/api/v1/feedback` ([api](api.md)) — `WARPZONE_SERVER` holds the server
   when the launcher started the game.
@@ -1098,7 +1138,8 @@ the "warpzone-kit" section of `warpzone.h` ([kit.md#c-api](kit.md#c-api)).
 launch-file templates, arguments); verify a staged game end to end between
 two machines on different networks.
 
-**Tier 1** — `wz_create` at start, `wz_handle_launch`, a "connecting…"
+**Tier 1** — `wz_create` once the player wants online play, or at start when
+the launcher started the game; `wz_handle_launch`, a "connecting…"
 screen, errors shown.
 
 **Tier 2** — username prompt; host screen with visibility, entry and
@@ -1109,12 +1150,16 @@ close handled; `wz_set_closed` when the game starts.
 **Accounts and sync** — the account as the first option of each seat (with
 link code and new account), player settings applied on switching;
 `wz_accounts_reconcile` when online; fetch while loading with the "use the
-newer progress?" prompt; upload prompt on quit; cloud saves in the load
+newer progress?" prompt; upload prompt on quit (or instead one switch, off by
+default, when the game merges both sides without losing anything, with
+"delete everything in the account" beside it); cloud saves in the load
 screen; local players named when hosting or joining.
 
 **Tier 3** — ranked queue UI and result reporting with a state hash; score
 submission; mod sync before connecting and loading in lockfile order;
-update/changelog screen; `.warpzone-managed` respected by your updater.
+update/changelog screen; your updater only where nobody else installed the
+copy (`.warpzone-managed`, Android's installer), never during a match, with a
+switch.
 
 **Friends, achievements, replays, languages** — friends-only rooms in the host
 screen; achievements unlocked per seat, muted while watching; every multiplayer

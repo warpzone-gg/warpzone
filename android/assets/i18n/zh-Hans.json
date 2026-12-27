@@ -53,6 +53,7 @@
  "Delete {0}, its ratings, scores and friends for good — on every device? This cannot be undone. To only stop playing as {0} here, unlink this device instead.": "要在所有设备上永久删除 {0} 及其评分、分数和好友吗？此操作无法撤销。如果只是不想在这里以 {0} 的身份游戏，请改为取消关联此设备。",
  "Delete {0}?": "删除 {0}？",
  "Deleting…": "正在删除……",
+ "Direct play": "直连游戏",
  "Downloading {0} · {1}": "正在下载 {0} · {1}",
  "Drop-in, drop-out": "随时加入退出",
  "Earn it to see what it is.": "获得后才能看到内容。",

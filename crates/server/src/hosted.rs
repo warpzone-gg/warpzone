@@ -418,7 +418,7 @@ fn same_token(a: &[u8], b: &[u8]) -> bool {
 /// The main token (`publish_token_file`) publishes everything and lifts the
 /// request into the beta; a game's own token (`game_publish_tokens`,
 /// 2026-12-21: for a public game's CI) publishes only `game`.
-async fn authorise(state: &AppState, headers: &HeaderMap, peer: SocketAddr, game: &str) -> Result<(), ApiError> {
+pub(crate) async fn authorise(state: &AppState, headers: &HeaderMap, peer: SocketAddr, game: &str) -> Result<(), ApiError> {
     let off = || ApiError::not_found("publishing is off on this server");
     let main = match &state.cfg.publish_token_file {
         Some(file) => match tokio::fs::read_to_string(file).await {

@@ -67,6 +67,17 @@ pub struct Limits {
     /// Largest match replay upload, KiB (0 from servers without `replays`).
     #[serde(default)]
     pub max_match_replay_kb: u64,
+    /// What a feedback report may carry (0.3.98, feature `feedback_files`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback_files: Option<FeedbackFileLimits>,
+}
+
+/// Files of one feedback report: how many, bytes of each, bytes of all.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FeedbackFileLimits {
+    pub files: u32,
+    pub each: u64,
+    pub all: u64,
 }
 
 /// `GET /endpoints.json` (and the signed copy in the repository): where a
@@ -1404,6 +1415,25 @@ pub struct FeedbackResponse {
     pub id: i64,
     /// The same report was already open: it was counted, not added.
     pub duplicate: bool,
+    /// For `PUT /feedback/{id}/files/{name}` (header `x-upload-key`), within
+    /// an hour; only for a new report on a server with `feedback_files`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload_key: Option<String>,
+}
+
+/// One file of a feedback report (`GET /feedback/{id}/files`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct FeedbackFile {
+    pub name: String,
+    pub size: u64,
+}
+
+/// The header that carries [`FeedbackResponse::upload_key`].
+pub const FEEDBACK_UPLOAD_KEY: &str = "x-upload-key";
+
+/// A feedback file's name: 1–64 of `A-Z a-z 0-9 . _ -`, not starting with a dot.
+pub fn valid_feedback_file_name(name: &str) -> bool {
+    (1..=64).contains(&name.len()) && !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
 /// `crash`: the program died; `bug`: something does not work; `idea`: a wish.

@@ -854,7 +854,17 @@ impl App {
             Act::Start(how) => {
                 let Some(d) = &self.replays.open else { return };
                 let (game, version, lock) = (d.header.game.clone(), d.header.game_version.clone(), d.header.lockfile.clone());
-                self.launch_build(&game, &version, how.args(), Vec::new(), lock);
+                let Some(rules) = d.header.rules.clone() else {
+                    self.launch_build(&game, &version, how.args(), Vec::new(), lock);
+                    return;
+                };
+                // Any build with the replay's rules number plays it back
+                // (2026-12-27); the exact build only when none has it.
+                let api = self.api.clone();
+                self.jobs.run(move || {
+                    let version = crate::app::build_with_rules(&api, &game, &rules).unwrap_or(version);
+                    Box::new(move |app: &mut App| app.launch_build(&game, &version, how.args(), Vec::new(), lock))
+                });
             }
             Act::CopyLink => {
                 let Some(link) = self

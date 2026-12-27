@@ -200,7 +200,8 @@ with an error within 30 seconds, the game page shows why, with the last lines
 of that log. Found game files go to the game as `WARPZONE_DATA_<ID>`
 environment variables ([integration](integration.md#game-files-the-launcher-found)),
 the settings for all games as `WARPZONE_SETTINGS=<data>/settings.json` and
-the launcher itself as `WARPZONE_LAUNCHER` (for switching games).
+the launcher itself as `WARPZONE_LAUNCHER` (for switching games) and the
+player's crash-report choice as `WARPZONE_CRASH_REPORTS` (`1` or `0`, 0.3.98).
 
 ## Settings for all games
 

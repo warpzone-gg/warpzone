@@ -210,6 +210,7 @@ wz hide | unhide <game> <name> <version>
 wz note <game> <name> <version> looks fine, 3 levels, original art
 wz close-report 12
 wz feedback [game]          # newest crash, problem and idea reports
+wz feedback files 13 [DIR]  # report 13's files (picture, log, replay); the game's WARPZONE_PUBLISH_TOKEN
 wz rename-user BadName Player123
 wz names OldName            # an account's name now and the names it had
 ```

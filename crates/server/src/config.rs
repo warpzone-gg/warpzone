@@ -157,11 +157,14 @@ pub struct FeedbackConfig {
     pub per_ip_per_hour: u32,
     /// Reports passed on per hour for the whole server; the rest are kept.
     pub forward_per_hour: u32,
+    /// Seconds a new report waits before it is passed on, so the files the
+    /// game sends right after it are named (0.3.98).
+    pub forward_after_s: u64,
 }
 
 impl Default for FeedbackConfig {
     fn default() -> Self {
-        FeedbackConfig { url: None, project: default_project(), projects: Default::default(), per_ip_per_hour: 10, forward_per_hour: 30 }
+        FeedbackConfig { url: None, project: default_project(), projects: Default::default(), per_ip_per_hour: 10, forward_per_hour: 30, forward_after_s: 90 }
     }
 }
 

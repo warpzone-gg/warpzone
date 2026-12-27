@@ -750,7 +750,9 @@ effects.set_volume(s.volume.effects_gain());
 Volumes are perceptual (0..1): amplitude = `settings::gain(v)` = v², so a
 slider position sounds the same in every game. Default: borderless window
 at desktop resolution, volumes 1.0 / 0.8 / 1.0. A game may offer its own
-overrides; "use the Warpzone settings" stays the default. On Android there
+overrides; "use the Warpzone settings" stays the default when the launcher
+started or installed the game. Started on its own, a game uses its own settings
+(2026-12-27). On Android there
 is no file to read: the launcher passes the JSON as the intent extra
 `warpzone.settings` (0.3.40+, [integration](integration.md#android)); parse it with
 `CommonSettings::from_json`.
@@ -883,6 +885,7 @@ let (seat_list, participants) = seats_for_header(seats.state(), |p| server_id_of
 let header = ReplayHeader {
     game: "my-game".into(),
     game_version: env!("CARGO_PKG_VERSION").into(),
+    rules: Some(RULES.into()),         // the rules number being played, as in wz_set_rules
     build: BUILD_ID.into(),            // the same on every platform of a release
     data_hash: Some(data_hash),        // of the player's original data, if the game has any
     seed,
@@ -929,8 +932,9 @@ if let Some(d) = player.first_desync() { warn_viewer(d.tick); }
 
 Every step is compared with the recorded checksums. A difference does not stop
 the replay: `desyncs` says from which tick the picture cannot be trusted, usually
-a different build. `header().build` and `header().data_hash` say what the replay
-needs, and the launcher [starts that exact build](integration.md#replays).
+a different build. `header().rules` (or, without it, `header().build`) and
+`header().data_hash` say what the replay needs, and the launcher [starts a build
+with those rules, or that exact build](integration.md#replays).
 
 The launcher starts a game with `--warpzone-replay <file>`, or `--warpzone-resume
 <file> --warpzone-tick <n>`:

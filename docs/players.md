@@ -8,7 +8,10 @@ Linux (and the Steam Deck) or Windows. On Linux the easiest is the
 executable (`chmod +x`, or *Properties → Allow executing* in a file manager)
 and start it — one file, nothing to unpack, and it updates itself. The
 `.tar.gz` and the Windows `.zip` work the same way unpacked. The launcher is
-optional: every game works on its own.
+optional: every game works on its own, with sign-in, a new account, link
+codes, friends, rooms and achievements inside the game. A game you got from
+its website or GitHub is the same program the launcher installs; one with
+an updater of its own updates itself unless the launcher installed it.
 
 ![The launcher's Rooms tab](images/launcher-rooms.jpg)
 
@@ -52,9 +55,12 @@ back, shoulder buttons to switch tabs, X for ⚡ Warp on a game page.
 
 ## Your identity
 
-There is no password and no e-mail. The first Warpzone program you start
-creates a key for this device; you choose a username (3–16 letters, digits,
-`_` or `-`) once. Every Warpzone game and the launcher on this device use
+There is no password and no e-mail. The first time you choose online play
+(in the launcher, or in a game that asks you first), Warpzone creates a key
+for this device and you choose a username (3–16 letters, digits, `_` or `-`)
+once. A game started on its own sends nothing to Warpzone before you have
+said yes, and has a setting to turn online play off again. Every Warpzone
+game and the launcher on this device use
 the same identity.
 
 * **Another device**: *Players* → *Show link code* on the first device,
@@ -136,7 +142,9 @@ download or upload may take a minute plus one second per 128 KB.
 ## Rooms and private games
 
 Rooms say who they are for: languages, skill (*beginners welcome*, *mixed*,
-*experienced*) and style (*casual*, *serious*, *learning*). There is no chat.
+*experienced*) and style (*casual*, *serious*, *learning*). Warpzone itself has no
+chat; a game may offer one between people who know each other (unlisted rooms, the
+local network, a direct address), never in public or rated rooms.
 
 When you host you choose:
 
@@ -184,8 +192,9 @@ They are for fun and prove nothing: no ladder looks at them. Guests earn none.
 
 ## Watching and replays
 
-**Watching.** A room decides who may watch: nobody (the default), friends, or
-everyone. Spectators hold no seat and do not slow anybody
+**Watching.** A room decides who may watch: nobody, friends, or everyone. The
+game chooses the default and shows it to the host; usual is everyone in public
+rooms and friends in all others, with a delay. Spectators hold no seat and do not slow anybody
 down. They see the game some time behind; ranked games stay at least two minutes
 behind, so that watching cannot be used to cheat. The host can see who is watching.
 
@@ -193,8 +202,8 @@ behind, so that watching cannot be used to cheat. The host can see who is watchi
 the files on your machine; for single-player games it is a game's option. Watch with
 play, pause, speed and seek, and pick any moment to **play on from there** with any
 players or bots: that makes a new replay, linked to the old one. To keep a replay
-working after updates, the launcher gets the exact version of the game that recorded
-it. A replay holds inputs and game state, and refers to your own game files without
+working after updates, the launcher starts a version of the game with the same rules,
+fetching the one that recorded it when no other has them. A replay holds inputs and game state, and refers to your own game files without
 containing them.
 
 **Sharing.** Nothing leaves your machine until you upload a replay. On the server:
@@ -310,8 +319,11 @@ recent log lines.
 Your IP address is not stored by the Warpzone server, but two things can see
 it: the web server in front of warpzone.gg keeps normal access logs, and other
 players in a direct connection see it, as in any peer-to-peer game. That includes
-a spectator and the host they watch. Crash reports are off unless you turn them on. Crash reports and feedback go to the
-Warpzone maintainers, whose AI tools may read them.
+a spectator and the host they watch. The launcher's crash reports are off unless
+you turn them on, and it tells the games it starts what you chose. Games have a switch
+of their own and send nothing before you could see it. Crash reports and feedback,
+with the files you chose to add, go to the Warpzone maintainers and the game's, whose
+AI tools may read them.
 
 *Players* → *Delete account* (or `wz delete-account`) removes the account, ratings,
 scores, feedback and everything synced to it, your friends, requests and blocks, your

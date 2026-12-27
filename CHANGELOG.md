@@ -3,6 +3,54 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.98
+
+- Android: a Warpzone launcher built for its own server (under another app id)
+  could not update to 0.3.97: Android called the download "not a valid APK".
+  This version installs again.
+- Replays: the launcher plays a replay with any installed build of the game
+  that has the same rules, instead of fetching the exact old version.
+- Reports you send from a game can now carry the picture, log or replay you
+  chose to add, so the people who make the game see what you saw.
+- Games now know whether you allowed crash reports in the launcher.
+- Game pages can show "Direct play": games that play over the local network
+  or a typed address without any service.
+
+### Under the hood
+
+- `android/build.sh`: with `WZ_ANDROID_APP_ID`, the extra `<id>.WARP` action
+  went into the `<queries>` intent added in 0.3.97 as well; an `<intent>` there
+  takes one action at most, so Android refused the APK. Now only the
+  activity's filters get it, and the build stops if `<queries>` has it.
+- Launcher: a replay header with `rules` starts the current build when it has
+  that rules number, else an installed one, else the newest the server keeps
+  for it (`release_for_rules`); only without `rules` the exact `game_version`.
+- Docs, the guidelines for games brought in line with the reference game:
+  one program for everybody with GitHub-hosted files (`--files-at`, also in the
+  CI example of putting-a-game-on-warpzone.md, which no longer uploads every
+  file twice); nothing goes to Warpzone before the player says yes
+  (`wz_create` after it); a game's own updater only where nobody else installed
+  the copy (Android: the installing package); complete without the launcher;
+  rules numbers for rooms, queues and replays — ladder.md said queues go by
+  version, the server has matched by rules number since rules numbers came.
+  Then: sync with one switch instead of prompts, crash-report consent, chat
+  only between people who know each other, two ways to handle a dropped
+  player, who may watch by default, presets and shared/personal options,
+  common settings and warp only when the launcher started the game, a
+  project's own logo as icon, "at least" six languages, and a section of good
+  practice from the reference game (warpzone-game.md §11).
+- Feedback files: `POST /feedback` answers a new report with `upload_key`;
+  `PUT /feedback/{id}/files/{name}` (header `x-upload-key`, within an hour, 6
+  files, 16 MiB each, 24 MiB in all, 1 GiB for all reports, kept 30 days);
+  `GET /feedback/{id}/files[/{name}]` with the game's publish token,
+  `wz feedback files <id> [DIR]`. Feature `feedback_files`,
+  `limits.feedback_files`. A new report is passed on after
+  `[feedback] forward_after_s` (90) and names its files.
+- The desktop launcher passes `WARPZONE_CRASH_REPORTS` (`1`/`0`) to games.
+- `[features] online_direct`; `online_native` means the original program's
+  own online play only. `[provenance] method = "port"` with `sources`
+  (`{ url, licence }`), stripped for clients before 0.3.98.
+
 ## 0.3.97
 
 - Android: *Update games automatically* now only updates games Warpzone

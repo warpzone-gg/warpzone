@@ -47,8 +47,9 @@ A room belongs to one game and one game version, optionally one mod set
 * a **target audience** instead of free text: languages, skill (beginners
   welcome / mixed / experienced) and style (casual / serious / learning);
 * a generated **name** ("Alex's 2v2") from the game's presets, and game-defined
-  **metadata** the browser shows (map, mode). There is no chat and no free-text
-  field anywhere, so there is nothing to moderate in rooms.
+  **metadata** the browser shows (map, mode). Warpzone has no chat and no free-text
+  field anywhere, so there is nothing to moderate in rooms (a game's own chat
+  is only for people who know each other, never in public or rated rooms).
 
 Rooms are a **star around the host**: each guest connects to the host. Games
 that need everyone to reach everyone relay through the host (the tier-0

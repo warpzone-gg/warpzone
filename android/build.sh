@@ -96,8 +96,11 @@ MANIFEST=android/AndroidManifest.xml RENAME=()
 if [ -n "${WZ_ANDROID_APP_ID:-}" ]; then
     [[ $WZ_ANDROID_APP_ID =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]] || { echo "WZ_ANDROID_APP_ID is not an application id" >&2; exit 1; }
     MANIFEST=$B/AndroidManifest.xml RENAME=(--rename-manifest-package "$WZ_ANDROID_APP_ID")
-    sed "s|^\( *\)<action android:name=\"gg.warpzone.launcher.WARP\" />|&\n\1<action android:name=\"$WZ_ANDROID_APP_ID.WARP\" />|" android/AndroidManifest.xml >"$MANIFEST"
+    # Only the activity's intent filters: an <intent> under <queries> takes one
+    # action at most, and Android refuses the whole APK otherwise (0.3.97).
+    sed "/<application/,\$ s|^\( *\)<action android:name=\"gg.warpzone.launcher.WARP\" />|&\n\1<action android:name=\"$WZ_ANDROID_APP_ID.WARP\" />|" android/AndroidManifest.xml >"$MANIFEST"
     grep -q "\"$WZ_ANDROID_APP_ID.WARP\"" "$MANIFEST" || { echo "android/build.sh: no switch intent in the manifest" >&2; exit 1; }
+    ! sed -n '/<queries>/,/<\/queries>/p' "$MANIFEST" | grep -q "\"$WZ_ANDROID_APP_ID.WARP\"" || { echo "android/build.sh: the switch intent ended up in <queries>" >&2; exit 1; }
 fi
 # The launcher's own words in six languages (android/assets/i18n, 2026-12-06): complete, or no build.
 python3 android/i18n-check.py

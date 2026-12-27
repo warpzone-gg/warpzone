@@ -6,7 +6,7 @@ own CI. The details of every feature are in the
 [integration guide](integration.md); this page is the path from a repository
 to a game in the launcher.
 
-The examples use version `0.3.97` of this repository; pin the one you
+The examples use version `0.3.98` of this repository; pin the one you
 build with and raise it deliberately.
 
 ## 1. The descriptor
@@ -91,8 +91,8 @@ Depend on the crates of this repository, pinned to a release tag:
 
 ```toml
 [dependencies]
-warpzone-core = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.97" }
-warpzone-kit = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.97" }
+warpzone-core = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.98" }
+warpzone-kit = { git = "https://github.com/warpzone-gg/warpzone", tag = "v0.3.98" }
 ```
 
 `warpzone-core` is the client (the same API as the C library, with Rust
@@ -110,14 +110,28 @@ instance ([self-hosting](self-hosting.md)).
 
 ## 5. Publishing releases
 
-Releases go to warpzone.gg with `wz publish`, from the game's CI:
+Make one program per system and give it to everybody: your website, GitHub
+and the launcher hand out the same file. A separate Warpzone build is not
+needed. If your releases are public on GitHub, leave the files there:
+`wz publish … --files-at https://github.com/<owner>/<repo>/releases/download/<tag>`
+tells the server names, sizes and hashes, and the launcher downloads from
+GitHub. Create the GitHub release first. Upload files to Warpzone only if they
+are not public elsewhere.
+
+Releases go to warpzone.gg with `wz publish`, from the game's CI, after the
+GitHub release with the same files exists:
 
 ```sh
 wz publish my-game 1.2.0 --notes notes.md \
     --descriptor packaging/warpzone/my-game.toml \
+    --files-at https://github.com/me/my-game/releases/download/v1.2.0 \
     my-game-1.2.0-linux-x86_64.tar.gz my-game-1.2.0-windows-x86_64.zip \
     my-game-1.2.0-macos-universal.tar.gz my-game-1.2.0-android.apk
 ```
+
+`wz` reads the local files only for their sizes and hashes; nothing is
+uploaded. Without `--files-at` the files go to the server
+([hosted releases](descriptors.md#hosted-releases)).
 
 * **The token.** Each game has its own publish token that can publish only
   that game, issued by the warpzone.gg operators (open an issue in this
@@ -147,7 +161,7 @@ on:
     tags: ["v*"]
 
 env:
-  WARPZONE_VERSION: "0.3.97"
+  WARPZONE_VERSION: "0.3.98"
   WARPZONE_RELEASES: https://github.com/warpzone-gg/warpzone/releases/download
 
 jobs:
@@ -172,6 +186,10 @@ jobs:
           make WARPZONE_DIR=$PWD/libwarpzone
           mkdir -p my-game && cp my-game LICENSE libwarpzone/THIRD-PARTY-NOTICES.html my-game/ && cp libwarpzone/LICENSE my-game/LICENSE-warpzone
           tar -czf "my-game-$version-linux-x86_64.tar.gz" my-game
+      # The GitHub release first: the launcher downloads from there.
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: my-game-*-linux-x86_64.tar.gz
       - name: Publish to warpzone.gg
         env:
           WARPZONE_PUBLISH_TOKEN: ${{ secrets.WARPZONE_PUBLISH_TOKEN }}
@@ -179,15 +197,16 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           ./wz publish my-game "$version" --notes notes.md \
               --descriptor packaging/warpzone/my-game.toml \
+              --files-at "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" \
               "my-game-$version-linux-x86_64.tar.gz"
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: my-game-*-linux-x86_64.tar.gz
 ```
 
-With several platforms, build each in its own job, collect the files as
-artifacts and run `wz publish` once with all of them: a version is published
-in one go and never changes afterwards.
+The same files go to everybody: the GitHub release is also your download
+page, and Warpzone keeps only their names, sizes and hashes. With several
+platforms, build each in its own job, collect the files as artifacts, put
+them all on the GitHub release and run `wz publish` once with all of them: a
+version is published in one go and never changes afterwards (a platform built
+later joins with `wz publish --add`).
 
 ## 7. Before the first release
 

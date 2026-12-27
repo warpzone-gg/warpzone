@@ -470,3 +470,41 @@ pub fn set_notes(server: &str, token: &str, game: &str, version: &str, notes: &s
     p.put("notes", &format!("/publish/{}/{}/notes", segment(game), segment(version)), &body)?;
     Ok(())
 }
+
+fn reader(token: &str) -> (ureq::Agent, String) {
+    let config = crate::http_config()
+        .http_status_as_error(false)
+        .timeout_connect(Some(std::time::Duration::from_secs(15)))
+        .user_agent(format!("warpzone-core/{} (publish)", env!("CARGO_PKG_VERSION")))
+        .build();
+    (config.into(), format!("Bearer {token}"))
+}
+
+/// Read a feedback answer up to `limit` bytes, an error body as [`Error::Api`].
+fn feedback_answer(what: &str, mut resp: ureq::http::Response<ureq::Body>, limit: u64) -> Result<Vec<u8>> {
+    let status = resp.status().as_u16();
+    let body = resp.body_mut().with_config().limit(limit).read_to_vec().map_err(net)?;
+    if (200..300).contains(&status) {
+        return Ok(body);
+    }
+    Err(match serde_json::from_slice::<ErrorBody>(&body) {
+        Ok(e) => Error::Api { status, code: e.error, message: format!("{what}: {}", e.message), room: None },
+        Err(_) => Error::Network(format!("{what}: HTTP {status}")),
+    })
+}
+
+/// The files of feedback report `id` (0.3.98), with a publish token of its game.
+pub fn feedback_files(server: &str, token: &str, id: i64) -> Result<Vec<warpzone_protocol::api::FeedbackFile>> {
+    let (agent, auth) = reader(token);
+    let url = format!("{}{}/feedback/{id}/files", server.trim_end_matches('/'), warpzone_protocol::API_PREFIX);
+    let resp = agent.get(&url).header("Authorization", auth).call().map_err(net)?;
+    serde_json::from_slice(&feedback_answer("feedback files", resp, 1 << 20)?).map_err(|e| Error::Other(format!("feedback files: {e}")))
+}
+
+/// One file of feedback report `id`.
+pub fn feedback_file(server: &str, token: &str, id: i64, name: &str) -> Result<Vec<u8>> {
+    let (agent, auth) = reader(token);
+    let url = format!("{}{}/feedback/{id}/files/{}", server.trim_end_matches('/'), warpzone_protocol::API_PREFIX, segment(name));
+    let resp = agent.get(&url).header("Authorization", auth).call().map_err(net)?;
+    feedback_answer(name, resp, 64 << 20)
+}

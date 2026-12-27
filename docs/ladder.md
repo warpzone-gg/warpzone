@@ -33,9 +33,12 @@ season ("placing" until then). Past seasons' standings stay available
 
 ## Matchmaking
 
-* A queue is keyed by game, queue id, **game version** and **ruleset**
-  (`stock`, or the lockfile hash of a mod set): different versions and
-  modded rules never meet.
+* A queue is keyed by game, queue id, **rules number** and **ruleset**
+  (`stock`, or the lockfile hash of a mod set): builds with different
+  [rules numbers](integration.md#rules-numbers) and modded rules never meet.
+  Only a build without a rules number is matched by its exact **game
+  version** (the docs said version alone until 2026-12-27; the server has
+  matched by rules number since rules numbers came).
 * Every second the matchmaker sorts each queue by rating and forms groups of
   `teams × team_size` whose rating spread fits a window that starts at 150
   points and widens by 15 per second the oldest member waited (up to 1500).
