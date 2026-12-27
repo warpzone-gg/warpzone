@@ -3,6 +3,20 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.99
+
+- Games built before 0.3.98 that send files with a report find their way to
+  upload them again, instead of sending the same empty report over and over.
+
+### Under the hood
+
+- `POST /api/v1/feedback` answers a new report with its key twice:
+  `upload_key` and, for game builds written against an earlier draft, `upload`
+  (same string; it goes again in a later version). Without it those builds
+  found no key and posted a new "Files of report N" report again and again.
+- Feedback forwarding: a report titled "Files of report …" that has no files
+  when it is passed on is kept in the database but not forwarded.
+
 ## 0.3.98
 
 - Android: a Warpzone launcher built for its own server (under another app id)

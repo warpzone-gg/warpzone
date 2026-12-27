@@ -1071,7 +1071,11 @@ wz_report_problem(NULL, "my-game", "1.2.0", "crash",
   with an `upload_key`; then `PUT /api/v1/feedback/{id}/files/{name}` each file
   with the header `x-upload-key`, within an hour ([api](api.md)). The game's
   maintainers fetch them with `wz feedback files <game> <id>` and the game's
-  publish token.
+  publish token. Read the key as `upload_key`; since 0.3.99 the answer also
+  carries it as `upload` for game builds written against an earlier draft
+  (that name goes again in a later version). Send the files with the report
+  itself; a separate report titled "Files of report …" that arrives without
+  files is kept but not passed on to the game's maintainers.
 * No libwarpzone? `wz report <game> crash "<title>" --detail file`, or POST
   to `/api/v1/feedback` ([api](api.md)) — `WARPZONE_SERVER` holds the server
   when the launcher started the game.

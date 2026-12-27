@@ -125,7 +125,7 @@ pub async fn submit(
         state.notify(format!("Feedback ({}) for {game_name}: {title}", req.kind));
         forward(&state, id, &game_name, &title, &req);
     }
-    Ok(Json(FeedbackResponse { id, duplicate, upload_key }))
+    Ok(Json(FeedbackResponse { id, duplicate, upload: upload_key.clone(), upload_key }))
 }
 
 /// `PUT /feedback/{id}/files/{name}`: one file of a new report, with its key.
@@ -207,6 +207,9 @@ pub async fn get_file(
         .into_response())
 }
 
+/// The title of a report that carries the files of an earlier one.
+const FILES_OF_REPORT: &str = "Files of report ";
+
 /// Pass a new report on in the background (if configured and within the
 /// hourly budget); a report that is not passed on stays in the database.
 fn forward(state: &AppState, id: i64, game_name: &str, title: &str, req: &FeedbackRequest) {
@@ -226,6 +229,13 @@ fn forward(state: &AppState, id: i64, game_name: &str, title: &str, req: &Feedba
         // The files a game sends right after its report are there by then.
         tokio::time::sleep(after).await;
         let files = files_of(&files_dir(&st).join(id.to_string()));
+        // A report that exists only to carry another one's files and came
+        // without any carries nothing (builds that read the key under another
+        // name posted these again and again).
+        if files.is_empty() && title.starts_with(FILES_OF_REPORT) {
+            log::info!("feedback {id} kept, not passed on: \"{FILES_OF_REPORT}\" without files");
+            return;
+        }
         let files = if files.is_empty() {
             String::new()
         } else {

@@ -823,7 +823,8 @@ fn a_report_carries_files_that_only_a_publish_token_reads() {
     let l = info.limits.feedback_files.expect("limits");
     let report = br#"{"game": "warpzone", "kind": "bug", "title": "timer covers messages", "detail": "files: picture.png log.txt"}"#;
     let r: FeedbackResponse = json(send(&s, request("POST", "/api/v1/feedback", None, "Content-Type: application/json\r\n", report)));
-    let key = r.upload_key.expect("a key for a new report");
+    let key = r.upload_key.clone().expect("a key for a new report");
+    assert_eq!(r.upload.as_deref(), Some(key.as_str()), "the old name too");
     let put = |name: &str, key: &str, body: &[u8]| send(&s, request("PUT", &format!("/api/v1/feedback/{}/files/{name}", r.id), None, &format!("x-upload-key: {key}\r\n"), body)).0;
     assert_eq!(put("picture.png", &key, b"\x89PNG..."), 200);
     assert_eq!(put("log.txt", &key, b"line 1\n"), 200);
@@ -832,7 +833,7 @@ fn a_report_carries_files_that_only_a_publish_token_reads() {
     assert_eq!(put("big.bin", &key, &vec![0u8; l.each as usize + 1]), 413);
     // The same report again is counted and gets no key.
     let again: FeedbackResponse = json(send(&s, request("POST", "/api/v1/feedback", None, "Content-Type: application/json\r\n", report)));
-    assert!(again.duplicate && again.upload_key.is_none());
+    assert!(again.duplicate && again.upload_key.is_none() && again.upload.is_none());
     // Reading takes a publish token.
     let list = format!("/api/v1/feedback/{}/files", r.id);
     assert_eq!(send(&s, request("GET", &list, None, "", b"")).0, 401);

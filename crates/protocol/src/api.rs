@@ -1419,6 +1419,11 @@ pub struct FeedbackResponse {
     /// an hour; only for a new report on a server with `feedback_files`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upload_key: Option<String>,
+    /// The same key again, for game builds written before 0.3.98 that read
+    /// it under this name (they would otherwise post the same report again
+    /// and again). To go again in some months; read `upload_key`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload: Option<String>,
 }
 
 /// One file of a feedback report (`GET /feedback/{id}/files`).
