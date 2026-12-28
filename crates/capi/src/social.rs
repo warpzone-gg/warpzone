@@ -263,7 +263,8 @@ pub unsafe extern "C" fn wz_friends_code(account: *const c_char, rotate: c_int, 
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wz_presence_set(account: *const c_char, game: *const c_char, appear_offline: c_int, server: *const c_char) -> c_int {
-    let update = PresenceUpdate { appear_offline: (appear_offline >= 0).then_some(appear_offline != 0), game: unsafe { s(game) }.map(String::from) };
+    let update =
+        PresenceUpdate { appear_offline: (appear_offline >= 0).then_some(appear_offline != 0), away: None, game: unsafe { s(game) }.map(String::from) };
     int_out(api_for(account, server).and_then(|a| a.set_presence(&update)).map(drop))
 }
 

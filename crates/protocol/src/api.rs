@@ -341,6 +341,10 @@ pub struct CreateRoom {
     pub max_spectators: Option<u32>,
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 fn is_zero(v: &i64) -> bool {
     *v == 0
 }
@@ -764,6 +768,10 @@ pub enum ServerEvent {
         online: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         game: Option<String>,
+        /// Online but away (0.3.101): there, but not to expect a quick
+        /// answer. Absent from older servers.
+        #[serde(default, skip_serializing_if = "is_false")]
+        away: bool,
     },
     /// An online party (2026-11-17): `from` asks you to join party `party`.
     PartyInvite { party: String, from: String },
@@ -819,6 +827,9 @@ pub struct FriendInfo {
     /// What they play, if they are online and say so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<String>,
+    /// Online but away (0.3.101); always false while offline.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub away: bool,
 }
 
 /// A pending request. There is no text in it, so nothing new to moderate.
@@ -854,6 +865,9 @@ pub struct FriendList {
     pub blocks: Vec<BlockedAccount>,
     /// Your own setting.
     pub appear_offline: bool,
+    /// Your own "away" (0.3.101): kept only while the account is online.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub away: bool,
 }
 
 /// `POST /api/v1/friends/requests`: exactly one of the two.
@@ -895,6 +909,11 @@ pub struct PresenceUpdate {
     /// Friends see you offline. Stored; absent keeps what is stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appear_offline: Option<bool>,
+    /// Away (0.3.101): friends see you online but not to expect a quick
+    /// answer. Not stored: it ends when you say so or when the account goes
+    /// offline. Absent keeps what is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<bool>,
     /// A game id; absent means you are not playing anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<String>,
@@ -1842,10 +1861,14 @@ mod tests {
 
     #[test]
     fn friend_events_are_tagged() {
-        let e = ServerEvent::FriendPresence { username: "a".into(), server: None, online: true, game: Some("g".into()) };
+        let e = ServerEvent::FriendPresence { username: "a".into(), server: None, online: true, game: Some("g".into()), away: false };
         let s = serde_json::to_string(&EventEnvelope { seq: 1, event: e.clone() }).unwrap();
         assert_eq!(s, r#"{"seq":1,"type":"friend_presence","username":"a","online":true,"game":"g"}"#);
         assert_eq!(serde_json::from_str::<EventEnvelope>(&s).unwrap().event, e);
+        let away = ServerEvent::FriendPresence { username: "a".into(), server: None, online: true, game: None, away: true };
+        let s = serde_json::to_string(&EventEnvelope { seq: 1, event: away.clone() }).unwrap();
+        assert_eq!(s, r#"{"seq":1,"type":"friend_presence","username":"a","online":true,"away":true}"#);
+        assert_eq!(serde_json::from_str::<EventEnvelope>(&s).unwrap().event, away);
         assert!(e.unreadable_before_0_2_1() && !ServerEvent::RoomClosed { room: "r".into() }.unreadable_before_0_2_1());
         let peer = |role| PeerInfo {
             since: 0,

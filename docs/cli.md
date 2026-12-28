@@ -53,7 +53,7 @@ wz friends code                  # your friend code; --rotate replaces it
 wz friends accept 12             # or decline; decline also withdraws your own request
 wz friends remove Bob
 wz friends block Bob             # also ends a friendship, silently; `unblock`
-wz friends offline               # appear offline to friends; `online`
+wz friends offline               # appear offline (invisible) to friends; `online`, `away`
 
 wz achievements Bob              # what a player unlocked (public); a game id narrows it
 wz achievements local my-game    # what this account earned here, and what is unsent

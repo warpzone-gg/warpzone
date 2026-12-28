@@ -99,10 +99,38 @@ pub fn sort_friends(f: &mut [FriendInfo]) {
 
 /// What a friend is up to: `game_name` turns a game id into its name.
 pub fn presence_line(f: &FriendInfo, game_name: impl Fn(&str) -> String) -> String {
-    match (f.online, &f.game) {
-        (true, Some(g)) => tr!("lc-friends-playing", game = game_name(g)),
-        (true, None) => t("lc-friends-online"),
+    match (f.online, f.away, &f.game) {
+        (true, false, Some(g)) => tr!("lc-friends-playing", game = game_name(g)),
+        (true, true, Some(g)) => tr!("lc-friends-playing-away", game = game_name(g)),
+        (true, false, None) => t("lc-friends-online"),
+        (true, true, None) => t("lc-friends-away"),
         _ => t("lc-friends-offline"),
+    }
+}
+
+/// What one's friends see of oneself: the three states, with the same words
+/// everywhere (docs/guidelines.md#friends).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnState {
+    Online,
+    Away,
+    Invisible,
+}
+
+impl OwnState {
+    pub fn of(list: &FriendList) -> Self {
+        if list.appear_offline {
+            Self::Invisible
+        } else if list.away {
+            Self::Away
+        } else {
+            Self::Online
+        }
+    }
+
+    /// The whole state goes out each time, so no device keeps a stale half.
+    fn update(self, game: Option<String>) -> PresenceUpdate {
+        PresenceUpdate { appear_offline: Some(self == Self::Invisible), away: Some(self == Self::Away), game }
     }
 }
 
@@ -117,10 +145,11 @@ pub fn code_of(input: &str) -> Option<String> {
 /// which the events that change who is on it do.
 pub fn apply_event(list: &mut FriendList, e: &ServerEvent) -> bool {
     match e {
-        ServerEvent::FriendPresence { username, online, game, .. } => {
+        ServerEvent::FriendPresence { username, online, game, away, .. } => {
             if let Some(f) = list.friends.iter_mut().find(|f| f.username == *username) {
                 f.online = *online;
                 f.game = game.clone().filter(|_| *online);
+                f.away = *away && *online;
                 sort_friends(&mut list.friends);
                 return false;
             }
@@ -139,7 +168,7 @@ enum Act {
     Block(String),
     Unblock(String),
     Rotate,
-    AppearOffline(bool),
+    State(OwnState),
     Join(Box<RoomInfo>),
     PartyInvite(String),
 }
@@ -326,7 +355,7 @@ impl App {
         }
         let (accounts, id, game) = (self.accounts.clone(), self.social.account.clone(), self.running_game());
         self.jobs.run(move || {
-            let r = accounts.api(&id).and_then(|api| api.set_presence(&PresenceUpdate { appear_offline: None, game }).map_err(|e| e.to_string()));
+            let r = accounts.api(&id).and_then(|api| api.set_presence(&PresenceUpdate { appear_offline: None, away: None, game }).map_err(|e| e.to_string()));
             Box::new(move |_: &mut App| {
                 if let Err(e) = r {
                     log::debug!("presence: {e}");
@@ -446,7 +475,11 @@ impl App {
                 for n in &p.invited {
                     ui.label(RichText::new(tr!("lc-online-waiting", name = n)).color(MUTED));
                 }
-                ui.label(RichText::new(if leader { t("lc-online-how-leader") } else { tr!("lc-online-how-member", name = p.leader.clone()) }).color(MUTED).size(13.0));
+                ui.label(
+                    RichText::new(if leader { t("lc-online-how-leader") } else { tr!("lc-online-how-member", name = p.leader.clone()) })
+                        .color(MUTED)
+                        .size(13.0),
+                );
                 if ui.button(t("lc-online-leave")).clicked() {
                     leave = Some(None);
                 }
@@ -552,7 +585,11 @@ impl App {
                 let room = room_of(&self.social.rooms, &f.username).cloned();
                 ui.horizontal_wrapped(|ui| {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
-                    let col = if f.online { OK } else { Color32::from_rgb(92, 92, 120) };
+                    let col = match (f.online, f.away) {
+                        (true, false) => OK,
+                        (true, true) => WARN,
+                        _ => Color32::from_rgb(92, 92, 120),
+                    };
                     ui.painter().rect_filled(rect.shrink(2.0), 2, col);
                     ui.label(RichText::new(&f.username).strong().size(16.0).color(if f.online { Color32::WHITE } else { MUTED }));
                     ui.label(RichText::new(presence_line(f, |g| self.game_name(g))).color(if f.game.is_some() { ACCENT2 } else { MUTED }).size(13.0))
@@ -569,7 +606,8 @@ impl App {
                         }
                         ui.add_space(12.0);
                         // Into this launcher's party: an online friend not in it yet.
-                        let in_party = self.oparty.party.as_ref().is_some_and(|p| p.members.iter().any(|m| m.username == f.username) || p.invited.contains(&f.username));
+                        let in_party =
+                            self.oparty.party.as_ref().is_some_and(|p| p.members.iter().any(|m| m.username == f.username) || p.invited.contains(&f.username));
                         if f.online && !in_party && ui.button(t("lc-online-invite")).on_hover_text(t("lc-online-invite-tip")).clicked() {
                             *act = Some(Act::PartyInvite(f.username.clone()));
                         }
@@ -626,12 +664,26 @@ impl App {
                     }
                 });
             }
-            if let Some(mut off) = self.social.list.as_ref().map(|l| l.appear_offline)
-                && ui.checkbox(&mut off, t("lc-friends-appear-offline")).changed()
-            {
-                *act = Some(Act::AppearOffline(off));
+            if let Some(now) = self.social.list.as_ref().map(OwnState::of) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(t("lc-friends-state"));
+                    for (st, key) in [
+                        (OwnState::Online, "lc-friends-state-online"),
+                        (OwnState::Away, "lc-friends-state-away"),
+                        (OwnState::Invisible, "lc-friends-state-invisible"),
+                    ] {
+                        if ui.selectable_label(now == st, t(key)).clicked() && now != st {
+                            *act = Some(Act::State(st));
+                        }
+                    }
+                });
+                let about = match now {
+                    OwnState::Online => "lc-friends-state-online-about",
+                    OwnState::Away => "lc-friends-state-away-about",
+                    OwnState::Invisible => "lc-friends-state-invisible-about",
+                };
+                ui.label(RichText::new(t(about)).color(MUTED).size(13.0));
             }
-            ui.label(RichText::new(t("lc-friends-appear-offline-about")).color(MUTED).size(13.0));
         });
         ui.add_space(6.0);
     }
@@ -725,8 +777,8 @@ impl App {
                     Some(t("lc-friends-rotated"))
                 }
                 // The game goes with it: an update without one says "not playing".
-                Act::AppearOffline(hide) => {
-                    api.set_presence(&PresenceUpdate { appear_offline: Some(hide), game })?;
+                Act::State(st) => {
+                    api.set_presence(&st.update(game))?;
                     None
                 }
                 Act::Join(_) | Act::PartyInvite(_) => None,
@@ -760,7 +812,7 @@ mod tests {
     use warpzone_protocol::api::{Audience, Entry, Spectators, Visibility};
 
     fn friend(name: &str, online: bool, game: Option<&str>) -> FriendInfo {
-        FriendInfo { username: name.into(), server: None, since: 0, account_created: 0, online, game: game.map(String::from) }
+        FriendInfo { username: name.into(), server: None, since: 0, account_created: 0, online, game: game.map(String::from), away: false }
     }
 
     fn room(host: &str, members: &[&str]) -> RoomInfo {
@@ -813,6 +865,21 @@ mod tests {
         assert_eq!(presence_line(&friend("a", true, None), name), "online");
         // A stale game does not outlive being online.
         assert_eq!(presence_line(&friend("a", false, Some("g")), name), "offline");
+        let away = |game| FriendInfo { away: true, ..friend("a", true, game) };
+        assert_eq!(presence_line(&away(None), name), "away");
+        assert_eq!(presence_line(&away(Some("g")), name), "playing <g>, away");
+    }
+
+    #[test]
+    fn three_states_of_ones_own() {
+        let mut l = FriendList { friends: vec![], incoming: vec![], outgoing: vec![], blocks: vec![], appear_offline: false, away: false };
+        assert_eq!(OwnState::of(&l), OwnState::Online);
+        l.away = true;
+        assert_eq!(OwnState::of(&l), OwnState::Away);
+        l.appear_offline = true;
+        assert_eq!(OwnState::of(&l), OwnState::Invisible, "invisible wins");
+        let u = OwnState::Away.update(None);
+        assert_eq!((u.appear_offline, u.away), (Some(false), Some(true)));
     }
 
     #[test]
@@ -830,15 +897,17 @@ mod tests {
             outgoing: vec![],
             blocks: vec![],
             appear_offline: false,
+            away: false,
         };
-        let on = ServerEvent::FriendPresence { username: "a".into(), server: None, online: true, game: Some("g".into()) };
+        let on = ServerEvent::FriendPresence { username: "a".into(), server: None, online: true, game: Some("g".into()), away: true };
         assert!(!apply_event(&mut l, &on));
-        assert_eq!((l.friends[0].username.as_str(), l.friends[0].game.as_deref()), ("a", Some("g")));
-        let off = ServerEvent::FriendPresence { username: "a".into(), server: None, online: false, game: Some("g".into()) };
+        assert_eq!((l.friends[0].username.as_str(), l.friends[0].game.as_deref(), l.friends[0].away), ("a", Some("g"), true));
+        let off = ServerEvent::FriendPresence { username: "a".into(), server: None, online: false, game: Some("g".into()), away: true };
         assert!(!apply_event(&mut l, &off));
-        assert_eq!(l.friends.iter().find(|f| f.username == "a").unwrap().game, None);
+        let a = l.friends.iter().find(|f| f.username == "a").unwrap();
+        assert_eq!((a.game.as_deref(), a.away), (None, false));
         // Somebody not on the list yet: load it.
-        let new = ServerEvent::FriendPresence { username: "c".into(), server: None, online: true, game: None };
+        let new = ServerEvent::FriendPresence { username: "c".into(), server: None, online: true, game: None, away: false };
         assert!(apply_event(&mut l, &new));
         assert!(apply_event(&mut l, &ServerEvent::FriendRequest { id: 1, username: "d".into(), server: None }));
         assert!(!apply_event(&mut l, &ServerEvent::RoomClosed { room: "r".into() }));

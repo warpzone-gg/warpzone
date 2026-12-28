@@ -10,8 +10,9 @@
 //!
 //! **Presence is memory only.** A client's long poll or a room heartbeat says an
 //! account is online, nothing is stored but the `appear_offline` choice, and only
-//! friends ever see it. `friend_presence` is pushed on changes; [`sweep`] notices
-//! accounts that went quiet.
+//! friends ever see it. "Away" (0.3.101) is memory only too: it ends when the
+//! player says so or when the account goes quiet. `friend_presence` is pushed
+//! on changes; [`sweep`] notices accounts that went quiet.
 //!
 //! Usernames are local in this version: guests of other servers (`name@home`)
 //! have no friends. Every response has a `server` field for later.
@@ -155,11 +156,20 @@ pub async fn list(State(state): State<AppState>, auth: Auth) -> ApiResult<Friend
         rows.into_iter()
             .map(|(id, username, since, account_created)| {
                 let shown = presence.shown(id);
-                FriendInfo { username, server: None, since, account_created, online: shown.is_some(), game: shown.flatten() }
+                FriendInfo {
+                    username,
+                    server: None,
+                    since,
+                    account_created,
+                    online: shown.is_some(),
+                    away: shown.as_ref().is_some_and(|o| o.away),
+                    game: shown.and_then(|o| o.game),
+                }
             })
             .collect()
     };
-    let request = |r: &rusqlite::Row| Ok(FriendRequestInfo { id: r.get(0)?, username: r.get(1)?, server: None, created: r.get(2)?, account_created: r.get(3)? });
+    let request =
+        |r: &rusqlite::Row| Ok(FriendRequestInfo { id: r.get(0)?, username: r.get(1)?, server: None, created: r.get(2)?, account_created: r.get(3)? });
     // What a blocked account sent stays in its own outgoing list and out of here.
     let mut st = db.prepare(
         "SELECT r.id, a.username, r.created, a.created FROM friend_requests r JOIN accounts a ON a.id = r.sender
@@ -168,15 +178,17 @@ pub async fn list(State(state): State<AppState>, auth: Auth) -> ApiResult<Friend
     )?;
     let incoming = st.query_map([me], request)?.collect::<Result<_, _>>()?;
     drop(st);
-    let mut st =
-        db.prepare("SELECT r.id, a.username, r.created, a.created FROM friend_requests r JOIN accounts a ON a.id = r.recipient WHERE r.sender = ?1 ORDER BY r.created")?;
+    let mut st = db.prepare(
+        "SELECT r.id, a.username, r.created, a.created FROM friend_requests r JOIN accounts a ON a.id = r.recipient WHERE r.sender = ?1 ORDER BY r.created",
+    )?;
     let outgoing = st.query_map([me], request)?.collect::<Result<_, _>>()?;
     drop(st);
     let mut st = db.prepare("SELECT a.username, b.created FROM blocks b JOIN accounts a ON a.id = b.blocked WHERE b.account = ?1 ORDER BY a.username_lc")?;
     let blocks = st.query_map([me], |r| Ok(BlockedAccount { username: r.get(0)?, server: None, created: r.get(1)? }))?.collect::<Result<_, _>>()?;
     drop(st);
     let appear_offline: bool = db.query_row("SELECT appear_offline FROM accounts WHERE id = ?1", [me], |r| r.get(0))?;
-    Ok(Json(FriendList { friends, incoming, outgoing, blocks, appear_offline }))
+    let away = state.presence.lock().unwrap().seen.get(&me).is_some_and(|e| e.away);
+    Ok(Json(FriendList { friends, incoming, outgoing, blocks, appear_offline, away }))
 }
 
 /// `POST /friends/requests`
@@ -345,8 +357,15 @@ pub async fn rotate_code(State(state): State<AppState>, auth: Auth) -> ApiResult
 
 // ---------------------------------------------------------------- presence
 
-/// What friends can see of an account: `None` offline, `Some(game)` online.
-type Shown = Option<Option<String>>;
+/// What friends can see of an online account.
+#[derive(Clone, Debug, PartialEq)]
+struct Online {
+    game: Option<String>,
+    away: bool,
+}
+
+/// What friends can see of an account: `None` offline.
+type Shown = Option<Online>;
 
 struct Seen {
     at: Instant,
@@ -355,6 +374,8 @@ struct Seen {
     /// From room heartbeats: stands while they keep coming.
     room_game: Option<(String, Instant)>,
     appear_offline: bool,
+    /// Online but away: never stored, gone with this entry.
+    away: bool,
     /// What friends were last told.
     told: Shown,
 }
@@ -365,7 +386,7 @@ impl Seen {
             return None;
         }
         let room = self.room_game.as_ref().filter(|(_, t)| t.elapsed() < ROOM_GAME_TTL).map(|(g, _)| g.clone());
-        Some(self.game.clone().or(room))
+        Some(Online { game: self.game.clone().or(room), away: self.away })
     }
 }
 
@@ -392,7 +413,13 @@ fn tell_friends(state: &AppState, account: i64, shown: Shown) {
         Err(e) => return log::warn!("presence of {account}: {e}"),
     };
     for f in friends {
-        let event = ServerEvent::FriendPresence { username: username.clone(), server: None, online: shown.is_some(), game: shown.clone().flatten() };
+        let event = ServerEvent::FriendPresence {
+            username: username.clone(),
+            server: None,
+            online: shown.is_some(),
+            game: shown.as_ref().and_then(|o| o.game.clone()),
+            away: shown.as_ref().is_some_and(|o| o.away),
+        };
         state.events.push(&principal_account(f), event);
     }
 }
@@ -404,7 +431,8 @@ fn seen(state: &AppState, account: i64, update: impl FnOnce(&mut Seen)) {
     let hidden = !known && state.db().query_row("SELECT appear_offline FROM accounts WHERE id = ?1", [account], |r| r.get(0)).unwrap_or(false);
     let change = {
         let mut p = state.presence.lock().unwrap();
-        let e = p.seen.entry(account).or_insert_with(|| Seen { at: Instant::now(), game: None, room_game: None, appear_offline: hidden, told: None });
+        let e =
+            p.seen.entry(account).or_insert_with(|| Seen { at: Instant::now(), game: None, room_game: None, appear_offline: hidden, away: false, told: None });
         e.at = Instant::now();
         update(e);
         let shown = e.shown();
@@ -444,6 +472,9 @@ pub async fn put_presence(State(state): State<AppState>, auth: Auth, Json(req): 
         if let Some(hide) = req.appear_offline {
             e.appear_offline = hide;
         }
+        if let Some(away) = req.away {
+            e.away = away;
+        }
     });
     Ok(Json(serde_json::json!({ "ok": true })))
 }
@@ -478,23 +509,26 @@ mod tests {
     use super::*;
 
     fn seen(at: Instant) -> Seen {
-        Seen { at, game: None, room_game: None, appear_offline: false, told: None }
+        Seen { at, game: None, room_game: None, appear_offline: false, away: false, told: None }
     }
 
     #[test]
     fn what_friends_see() {
+        let on = |game: Option<&str>, away| Some(Online { game: game.map(String::from), away });
         let mut e = seen(Instant::now());
-        assert_eq!(e.shown(), Some(None));
+        assert_eq!(e.shown(), on(None, false));
         e.room_game = Some(("demo".into(), Instant::now()));
-        assert_eq!(e.shown(), Some(Some("demo".into())));
+        assert_eq!(e.shown(), on(Some("demo"), false));
         e.game = Some("other".into());
-        assert_eq!(e.shown(), Some(Some("other".into())), "what the client says wins");
+        assert_eq!(e.shown(), on(Some("other"), false), "what the client says wins");
         e.game = None;
         e.room_game = Some(("demo".into(), Instant::now() - ROOM_GAME_TTL));
-        assert_eq!(e.shown(), Some(None), "the room's heartbeats stopped");
+        assert_eq!(e.shown(), on(None, false), "the room's heartbeats stopped");
         e.game = Some("other".into());
+        e.away = true;
+        assert_eq!(e.shown(), on(Some("other"), true), "away is still online");
         e.appear_offline = true;
-        assert_eq!(e.shown(), None, "appear offline hides the game too");
+        assert_eq!(e.shown(), None, "appear offline hides the game and away too");
         let quiet = seen(Instant::now() - PRESENCE_TTL);
         assert_eq!(quiet.shown(), None);
     }

@@ -912,6 +912,20 @@ fn friends_requests_and_presence() {
     assert!(ev.iter().any(|e| e["type"] == "friend_presence" && e["username"] == "PlayerB" && e["online"] == true && e["game"] == "demo"), "{ev:?}");
     assert!(pc.events(&mut 0).iter().all(|e| e["type"] != "friend_presence"), "not a friend of PlayerB");
 
+    // Away: still online, with the game, until the player says otherwise.
+    assert_eq!(pb.put("/presence", serde_json::json!({ "away": true, "game": "demo" })).0, 200);
+    let shown = pa.friends()["friends"][0].clone();
+    assert_eq!((shown["online"].as_bool(), shown["away"].as_bool(), shown["game"].as_str()), (Some(true), Some(true), Some("demo")), "{shown}");
+    let ev = pa.events(&mut a_seq);
+    assert!(ev.iter().any(|e| e["type"] == "friend_presence" && e["username"] == "PlayerB" && e["away"] == true), "{ev:?}");
+    assert_eq!(pb.friends()["away"], true);
+    assert_eq!(pb.put("/presence", serde_json::json!({ "game": "demo" })).0, 200);
+    assert_eq!(pa.friends()["friends"][0]["away"], true, "absent keeps it");
+    assert_eq!(pb.put("/presence", serde_json::json!({ "away": false, "game": "demo" })).0, 200);
+    assert_eq!(pa.friends()["friends"][0].get("away"), None);
+    let ev = pa.events(&mut a_seq);
+    assert!(ev.iter().any(|e| e["type"] == "friend_presence" && e["username"] == "PlayerB" && e.get("away").is_none()), "{ev:?}");
+
     // Appearing offline hides everything, and is remembered.
     assert_eq!(pb.put("/presence", serde_json::json!({ "appear_offline": true, "game": "demo" })).0, 200);
     let shown = pa.friends()["friends"][0].clone();

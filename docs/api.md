@@ -360,7 +360,7 @@ here carries text a player wrote.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/friends` | `FriendList` `{"friends": [{"username", "server"?, "since", "account_created", "online", "game"?}], "incoming": [{"id", "username", "server"?, "created", "account_created"}], "outgoing": [same], "blocks": [{"username", "server"?, "created"}], "appear_offline"}` |
+| GET | `/friends` | `FriendList` `{"friends": [{"username", "server"?, "since", "account_created", "online", "game"?}], "incoming": [{"id", "username", "server"?, "created", "account_created"}], "outgoing": [same], "blocks": [{"username", "server"?, "created"}], "appear_offline", "away"?}`; a friend has `"away": true` only while online and away |
 | POST | `/friends/requests` | `{"username"}` or `{"code"}` → `{"status": "sent", "id"}`, or `{"status": "friends"}` if they had asked you too or you are friends already; `409` if you blocked them, or your list is full. `friend_requests_per_hour` |
 | POST | `/friends/requests/{id}` | `{"accept": bool}` → `{"accepted"}`: the recipient answers, the sender can withdraw with `false`. `409` if a list is full |
 | DELETE | `/friends/{username}` | end a friendship; the other side is not told |
@@ -368,7 +368,7 @@ here carries text a player wrote.
 | DELETE | `/blocks/{username}` | unblock; requests they sent meanwhile are dropped |
 | GET | `/accounts/me/friend-code` | `{"code"}`: 12 characters, made on first use |
 | POST | `/accounts/me/friend-code` | body `{}`; rotate: a new code, the old one stops working |
-| PUT | `/presence` | `{"appear_offline"?: bool, "game"?: id}`: `game` absent means playing nothing, `appear_offline` absent keeps what is stored. `{"ok": true}` |
+| PUT | `/presence` | `{"appear_offline"?: bool, "away"?: bool, "game"?: id}`: `game` absent means playing nothing, `appear_offline` and `away` absent keep what is set. `{"ok": true}` |
 
 **Blocking is silent.** A blocked account gets the same answers as anyone: its
 request says `sent` and shows in its `outgoing`, but the other side never sees it
@@ -378,7 +378,12 @@ is refused as a spectator.
 **Presence** is in memory only, and visible to friends only. A long poll of
 `/events` or a room heartbeat (for everyone in the room) keeps an account online
 for 70 s; `game` comes from `PUT /presence`, else from the room. `appear_offline`
-is stored, and hides both. Friends get `friend_presence` when it changes.
+is stored, and hides both. `away` (0.3.101) keeps the account online for its
+friends but says not to expect a quick answer; it is never stored and ends with
+`"away": false` or when the account goes offline. Friends get `friend_presence`
+(`{"username", "server"?, "online", "game"?, "away"?}`) when any of it changes.
+Older servers and clients leave `away` out and ignore it, so they work together;
+friends of other servers, once they exist, get it the same way as `online`.
 
 Limits: `[limits] max_friends`, `friend_requests_per_hour`; at most 200
 unanswered requests and 1000 blocks per account.

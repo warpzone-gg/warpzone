@@ -77,7 +77,7 @@ typedef enum wz_event_type {
     WZ_EVENT_ROOM_UPDATED = 30,        /* host: json {"room": RoomInfo} after wz_set_spectators */
     WZ_EVENT_FRIEND_REQUEST = 31,      /* json {"id","username","server"} -> wz_friends_answer() */
     WZ_EVENT_FRIEND_ACCEPTED = 32,     /* json {"username","server"} */
-    WZ_EVENT_FRIEND_PRESENCE = 33,     /* json {"username","server","online","game"} */
+    WZ_EVENT_FRIEND_PRESENCE = 33,     /* json {"username","server","online","game","away"} */
     WZ_EVENT_FRIENDS = 34,             /* json FriendList, after wz_request_friends() */
     WZ_EVENT_OTHER_RULES = 35          /* json {"rules","game_version"}: a join was refused because the
                                         * room plays a rules number this build does not list; an
@@ -418,6 +418,9 @@ int wz_sync_delete_blob(const char *account, const char *game, const char *name,
 void wz_request_friends(wz_client *c);               /* does not block: WZ_EVENT_FRIENDS */
 void wz_set_presence(wz_client *c, const char *game);/* does not block: what friends see you play; NULL: nothing */
 void wz_set_appear_offline(wz_client *c, int hide);  /* does not block */
+/* does not block. Away (server 0.3.101): online, but no quick answer to expect. Not stored:
+ * it ends with wz_set_away(c, 0) or when the account's last client goes offline. */
+void wz_set_away(wz_client *c, int away);
 char *wz_friends_list(const char *account, const char *server);
 /* Exactly one of username and code. A blocked account sees "sent" like anybody else. */
 char *wz_friends_request(const char *account, const char *username, const char *code, const char *server);

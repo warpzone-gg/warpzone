@@ -326,7 +326,15 @@ hand-over between games in the kit
 
 * **Friends** are added by username or friend code, per account, with no
   message text. Either side can remove or **block** at any time. Presence shows
-  who is online and what they play; "appear offline" hides it.
+  who is online and what they play.
+* **Three states, the same words everywhere** (2026-12-28): a player chooses
+  what friends see of them as **Online**, **Away** or **Invisible**, and a
+  friend shows as *online*, *away* or *offline*. Away means "there, but do not
+  expect a quick answer or a quick yes to an invitation"; it lasts until the
+  player changes it or their last client goes offline, and a game may set it
+  by itself after a while without input. Invisible holds on every device until
+  changed, and friends then see *offline*, never *invisible*. Where a dot
+  shows the state: green online, amber away, grey offline.
 * **Friends-only games**: a room can be visible to the host's friends only,
   alongside public and unlisted rooms. Friends can join each other's games
   directly from the launcher or the warp menu.

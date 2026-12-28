@@ -3,6 +3,25 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.101
+
+- Friends: besides online and invisible you can now be **away**. Friends still
+  see you are there, with an amber dot and "away", but know not to expect a
+  quick answer. The launcher's *Friends* tab chooses between *Online*, *Away*
+  and *Invisible*; away ends when you change it or go offline.
+
+### Under the hood
+
+- `PUT /presence` takes `"away"` (absent: unchanged); `FriendInfo`,
+  `FriendList` and the `friend_presence` event carry `away` (left out when
+  false, so older clients and servers work together). It is kept in memory
+  only and ends with the account's presence.
+- warpzone-core `Client::set_away`, `Event::FriendPresence { away }`;
+  libwarpzone `wz_set_away`, `"away"` in `WZ_EVENT_FRIEND_PRESENCE`;
+  `wz friends away`, and `wz friends` shows it.
+- Guidelines: three states with the same words everywhere
+  ([friends](docs/warpzone-game.md#8-friends-and-achievements)).
+
 ## 0.3.100
 
 - Replays: a game may give its recordings a file ending of its own (such as

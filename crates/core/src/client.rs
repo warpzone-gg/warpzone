@@ -229,12 +229,14 @@ pub enum Event {
         username: String,
         server: Option<String>,
     },
-    /// A friend came online, went offline or changed game.
+    /// A friend came online, went offline, changed game or went away.
     FriendPresence {
         username: String,
         server: Option<String>,
         online: bool,
         game: Option<String>,
+        /// Online but away; false from servers before 0.3.101.
+        away: bool,
     },
     /// Answer to [`Client::request_friends`].
     Friends(FriendList),
@@ -1018,12 +1020,20 @@ impl Client {
     /// follows from this session's long poll and needs no call.
     pub fn set_presence(&mut self, game: Option<&str>) {
         self.presence_game = game.map(String::from);
-        self.cmd(Cmd::Presence(PresenceUpdate { appear_offline: None, game: self.presence_game.clone() }));
+        self.cmd(Cmd::Presence(PresenceUpdate { appear_offline: None, away: None, game: self.presence_game.clone() }));
     }
 
     /// "Appear offline": friends see this account as offline, on every device.
     pub fn set_appear_offline(&self, hide: bool) {
-        self.cmd(Cmd::Presence(PresenceUpdate { appear_offline: Some(hide), game: self.presence_game.clone() }));
+        self.cmd(Cmd::Presence(PresenceUpdate { appear_offline: Some(hide), away: None, game: self.presence_game.clone() }));
+    }
+
+    /// "Away" (server 0.3.101): friends still see this account online, but not
+    /// to expect a quick answer. The server keeps it only until it is cleared
+    /// or the account's last client goes offline; going away after some time
+    /// without input is the game's choice.
+    pub fn set_away(&self, away: bool) {
+        self.cmd(Cmd::Presence(PresenceUpdate { appear_offline: None, away: Some(away), game: self.presence_game.clone() }));
     }
 
     pub fn queue(&self, queue: &str, ruleset: &str) {
@@ -1319,7 +1329,9 @@ impl Client {
             ServerEvent::MatchFinished { match_id, state } => self.events.push_back(Event::MatchFinished { match_id, state }),
             ServerEvent::FriendRequest { id, username, server } => self.events.push_back(Event::FriendRequest { id, username, server }),
             ServerEvent::FriendAccepted { username, server } => self.events.push_back(Event::FriendAccepted { username, server }),
-            ServerEvent::FriendPresence { username, server, online, game } => self.events.push_back(Event::FriendPresence { username, server, online, game }),
+            ServerEvent::FriendPresence { username, server, online, game, away } => {
+                self.events.push_back(Event::FriendPresence { username, server, online, game, away })
+            }
             _ => {}
         }
     }
@@ -2083,7 +2095,7 @@ mod tests {
         let mut c = offline_client();
         c.handle_msg(Msg::Server(ServerEvent::FriendRequest { id: 7, username: "Ann".into(), server: None }));
         c.handle_msg(Msg::Server(ServerEvent::FriendAccepted { username: "Ann".into(), server: None }));
-        c.handle_msg(Msg::Server(ServerEvent::FriendPresence { username: "Ann".into(), server: None, online: true, game: Some("g".into()) }));
+        c.handle_msg(Msg::Server(ServerEvent::FriendPresence { username: "Ann".into(), server: None, online: true, game: Some("g".into()), away: false }));
         c.handle_msg(Msg::Server(ServerEvent::Unknown));
         assert!(matches!(c.next_event(), Some(Event::FriendRequest { id: 7, .. })));
         assert!(matches!(c.next_event(), Some(Event::FriendAccepted { .. })));

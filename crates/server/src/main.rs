@@ -831,7 +831,7 @@ mod tests {
             events: vec![
                 EventEnvelope { seq: 1, event: ServerEvent::FriendAccepted { username: "a".into(), server: None } },
                 EventEnvelope { seq: 2, event: ServerEvent::RoomClosed { room: "r".into() } },
-                EventEnvelope { seq: 3, event: ServerEvent::FriendPresence { username: "a".into(), server: None, online: true, game: None } },
+                EventEnvelope { seq: 3, event: ServerEvent::FriendPresence { username: "a".into(), server: None, online: true, game: None, away: false } },
             ],
             next: 3,
         };

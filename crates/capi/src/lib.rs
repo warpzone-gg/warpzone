@@ -215,8 +215,8 @@ fn event_parts(e: Event) -> (c_int, u32, u8, u8, Vec<u8>, Value) {
         RoomUpdated(room) => (30, 0, 0, 0, vec![], json!({ "room": room })),
         FriendRequest { id, username, server } => (31, 0, 0, 0, vec![], json!({ "id": id, "username": username, "server": server })),
         FriendAccepted { username, server } => (32, 0, 0, 0, vec![], json!({ "username": username, "server": server })),
-        FriendPresence { username, server, online, game } => {
-            (33, 0, 0, 0, vec![], json!({ "username": username, "server": server, "online": online, "game": game }))
+        FriendPresence { username, server, online, game, away } => {
+            (33, 0, 0, 0, vec![], json!({ "username": username, "server": server, "online": online, "game": game, "away": away }))
         }
         Friends(f) => (34, 0, 0, 0, vec![], json!(f)),
         OtherRules { rules, game_version } => (35, 0, 0, 0, vec![], json!({ "rules": rules, "game_version": game_version })),
@@ -401,6 +401,12 @@ pub unsafe extern "C" fn wz_set_presence(c: *mut WzClient, game: *const c_char) 
 pub unsafe extern "C" fn wz_set_appear_offline(c: *mut WzClient, hide: c_int) {
     let c = client!(c);
     c.inner.set_appear_offline(hide != 0);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wz_set_away(c: *mut WzClient, away: c_int) {
+    let c = client!(c);
+    c.inner.set_away(away != 0);
 }
 
 #[unsafe(no_mangle)]

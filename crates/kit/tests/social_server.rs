@@ -132,11 +132,14 @@ fn friends_presence_and_blocks() {
 
     // Presence: visible to friends, and the setting holds.
     bob.events(0, 0).unwrap();
-    bob.set_presence(&PresenceUpdate { appear_offline: None, game: Some("demo".into()) }).unwrap();
+    bob.set_presence(&PresenceUpdate { appear_offline: None, away: None, game: Some("demo".into()) }).unwrap();
     let f = ann.friends().unwrap().friends[0].clone();
-    assert!(f.online);
+    assert!(f.online && !f.away);
     assert_eq!(f.game.as_deref(), Some("demo"));
-    bob.set_presence(&PresenceUpdate { appear_offline: Some(true), game: Some("demo".into()) }).unwrap();
+    bob.set_presence(&PresenceUpdate { appear_offline: None, away: Some(true), game: Some("demo".into()) }).unwrap();
+    assert!(ann.friends().unwrap().friends[0].away);
+    assert!(bob.friends().unwrap().away);
+    bob.set_presence(&PresenceUpdate { appear_offline: Some(true), away: None, game: Some("demo".into()) }).unwrap();
     assert!(!ann.friends().unwrap().friends[0].online);
     assert!(bob.friends().unwrap().appear_offline);
 

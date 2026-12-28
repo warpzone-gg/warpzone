@@ -807,14 +807,22 @@ text, and nothing here needs a room. A running client hears about them:
 ```c
 /* WZ_EVENT_FRIEND_REQUEST  {"id","username","server"}
    WZ_EVENT_FRIEND_ACCEPTED {"username","server"}
-   WZ_EVENT_FRIEND_PRESENCE {"username","server","online","game"} */
+   WZ_EVENT_FRIEND_PRESENCE {"username","server","online","game","away"} */
 wz_request_friends(wz);                 /* → WZ_EVENT_FRIENDS, a FriendList */
 /* Each friend and request has "account_created": when that account was made
    (Unix time, as in the profile; absent before 0.3.91), so "since December
    2026" beside a friend's name needs no profile call. */
 wz_set_presence(wz, "my-game");         /* what friends see you play; NULL: nothing */
 wz_set_appear_offline(wz, 1);           /* friends see this account as offline */
+wz_set_away(wz, 1);                     /* online, but no quick answer (server 0.3.101);
+                                           ends with 0 or when the account goes offline */
 ```
+
+Offer the three states with the same words as every Warpzone game
+([guidelines](warpzone-game.md#8-friends-and-achievements)): *Online*
+(`appear_offline` 0, `away` 0), *Away* (`away` 1) and *Invisible*
+(`appear_offline` 1). In Rust: `Client::set_away` beside `set_appear_offline`;
+the `FriendList` says which one the account is in (`appear_offline`, `away`).
 
 The rest blocks, like `wz_sync_*`, and takes an account (NULL: the primary one)
 and a server (NULL: the account's own): `wz_friends_list`, `wz_friends_request` by

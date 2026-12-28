@@ -493,8 +493,10 @@ a row at the top chooses it, and the *Achievements* and *Replays* tabs follow.
 It shows friends with what they play, online ones first, requests to answer and
 those sent, and blocked players. *Add a friend* takes a name or a friend code and
 sends nothing else: there are no messages. *Your friend code* can be copied or
-replaced, which ends the old one. *Appear offline* holds on all the account's
-devices. A friend's room shows *Join their game*, also for friends-only rooms, which
+replaced, which ends the old one. *Friends see you as* chooses between *Online*,
+*Away* and *Invisible* (2026-12-28): invisible holds on all the account's devices,
+away until changed or the account goes offline. An away friend has an amber dot
+and "away" beside what they play. A friend's room shows *Join their game*, also for friends-only rooms, which
 joins as that account (`--warpzone-players <id>` for one that is not the computer's
 first). Removing, blocking and a new code ask first.
 

@@ -48,7 +48,7 @@ Friends:
   friends block|unblock <username>
                                  blocking also ends a friendship, silently
   friends code [--rotate]        your friend code; --rotate replaces it
-  friends online|offline         appear online or offline to friends
+  friends online|away|offline    what friends see: online, away (until the account goes offline), offline
 
 Achievements:
   achievements <username> [game] what a player unlocked (public)
@@ -405,7 +405,12 @@ fn main() {
             };
             let (game, version) = (arg(a, 2, "game"), arg(a, 3, "version"));
             let r = ok(warpzone_core::publish::pin(&server, token.trim(), game, version, pinned));
-            println!("{game} {}: {}, {}", r.version, if r.pinned { "pinned" } else { "not pinned" }, if r.kept { "files kept" } else { "only its notes are kept" });
+            println!(
+                "{game} {}: {}, {}",
+                r.version,
+                if r.pinned { "pinned" } else { "not pinned" },
+                if r.kept { "files kept" } else { "only its notes are kept" }
+            );
         }
         "notes" => {
             let token = std::env::var("WARPZONE_PUBLISH_TOKEN").unwrap_or_default();
@@ -819,6 +824,7 @@ fn friends_cmd(api: &Api, a: &[String]) {
             let f = ok(api.friends());
             for x in &f.friends {
                 let state = if !x.online { "offline".to_string() } else { x.game.as_ref().map_or("online".to_string(), |g| format!("playing {g}")) };
+                let state = if x.away { format!("{state}, away") } else { state };
                 println!("{:<16} {state}", x.username);
             }
             for r in &f.incoming {
@@ -832,6 +838,8 @@ fn friends_cmd(api: &Api, a: &[String]) {
             }
             if f.appear_offline {
                 println!("you appear offline to your friends");
+            } else if f.away {
+                println!("you are away for your friends");
             }
         }
         "add" => {
@@ -858,7 +866,11 @@ fn friends_cmd(api: &Api, a: &[String]) {
             println!("{c}");
             eprintln!("controller buttons: {}", warpzone_protocol::names::pad_text_of(&c));
         }
-        "online" | "offline" => print(&ok(api.set_presence(&PresenceUpdate { appear_offline: Some(a[1] == "offline"), game: None }))),
+        // The three states (0.3.101): online, away, invisible ("offline").
+        "online" | "away" | "offline" => {
+            let away = (a[1] != "offline").then_some(a[1] == "away");
+            print(&ok(api.set_presence(&PresenceUpdate { appear_offline: Some(a[1] == "offline"), away, game: None })))
+        }
         other => die(&format!("unknown friends command {other}; see `wz help`")),
     }
 }
