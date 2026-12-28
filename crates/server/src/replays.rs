@@ -434,10 +434,13 @@ pub async fn file(
 ) -> Result<Response, ApiError> {
     let info = visible(&state.db(), &id, auth.as_ref(), q.token.as_deref())?;
     let file = tokio::fs::File::open(file_path(&state, &info.id)).await.map_err(ApiError::internal)?;
+    // Named with the game's own ending (`[replays] extension`), so a saved file
+    // opens in the game; stored under `.wzreplay` whatever it is.
+    let ext = state.game(&info.game).map_or(replay::EXTENSION.to_string(), |g| g.replay_extension().to_string());
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header(header::CONTENT_LENGTH, info.size)
-        .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}.wzreplay\"", info.id))
+        .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}.{ext}\"", info.id))
         .header("x-warpzone-sha256", &info.sha256)
         .body(Body::from_stream(tokio_util::io::ReaderStream::new(file)))
         .expect("valid response"))

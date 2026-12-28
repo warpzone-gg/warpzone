@@ -13,7 +13,7 @@ use eframe::egui::{self, Color32, CornerRadius, Rect, RichText, Stroke, Vec2, po
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use warpzone_kit::i18n::Catalogs;
-use warpzone_kit::replay::{ReplayLaunch, ReplayReader, StatPoint, TimelineEvent, local_files};
+use warpzone_kit::replay::{ReplayLaunch, ReplayReader, StatPoint, TimelineEvent, local_files_ending};
 use warpzone_protocol::api::{REPLAY_BOT, REPLAY_DELETED_PLAYER, REPLAY_GUEST, REPORT_REASONS, ReplayInfo, ReportRequest};
 use warpzone_protocol::features::Features;
 use warpzone_protocol::replay::{ReplayError, ReplayHeader};
@@ -381,8 +381,10 @@ impl App {
         self.replays.busy = true;
         let (accounts, id) = (self.accounts.clone(), self.social.account.clone());
         let named = self.social_account().is_some_and(|a| a.linked());
+        // The game's own ending (`[replays] extension`) and .wzreplay always.
+        let ext = self.games.iter().find(|g| g.desc.id == game).map_or(warpzone_kit::replay::EXTENSION.to_string(), |g| g.desc.replay_extension().to_string());
         self.jobs.run(move || {
-            let local: Vec<LocalReplay> = local_files(&game).iter().map(|p| read_local(p)).collect();
+            let local: Vec<LocalReplay> = local_files_ending(&game, &ext).iter().map(|p| read_local(p)).collect();
             let server = if named {
                 accounts.api(&id).and_then(|api| api.replays(&game, None, Some(PAGE)).map_err(|e| e.to_string()))
             } else {
@@ -482,6 +484,14 @@ impl App {
             Ok(api) => self.fetch_and_open(std::sync::Arc::new(api), Some(r.clone()), r.id, None),
             Err(e) => self.replays.problem = Some(e),
         }
+    }
+
+    /// A file the launcher was started with: a recording is known by its first
+    /// bytes, whatever its ending (`.wuselreplay`, `.wzreplay`, none).
+    pub fn open_replay_file(&mut self, path: PathBuf) {
+        self.tab = crate::app::Tab::Replays;
+        self.page = None;
+        self.open_local(path);
     }
 
     /// A shared link, pasted or from the `warpzone://` handler.

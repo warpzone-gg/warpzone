@@ -2363,6 +2363,8 @@ impl App {
                 self.open_invite(&room, secret, warpzone_core::launch::invite_spectates(a));
             } else if crate::replays::parse_link(a).is_some() {
                 self.open_replay_link(a);
+            } else if warpzone_protocol::replay::is_replay_file(std::path::Path::new(a)) {
+                self.open_replay_file(a.into());
             }
         }
     }

@@ -66,6 +66,9 @@ pub struct GameDescriptor {
     pub rooms: Option<Rooms>,
     #[serde(default)]
     pub mods: Option<Mods>,
+    /// `[replays]`: how the game's recordings are named on disk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replays: Option<Replays>,
     #[serde(default)]
     pub ladder: Vec<LadderQueue>,
     #[serde(default)]
@@ -111,6 +114,21 @@ pub struct GameDescriptor {
     /// file (the server drops it from those), and never shown on the website.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tile: Option<String>,
+}
+
+/// `[replays]`: the game's own ending for its recordings (`wuselreplay`);
+/// launchers list files with it and with `.wzreplay` (`docs/descriptors.md#replays`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Replays {
+    /// One word, lowercase letters and digits, without the dot.
+    pub extension: String,
+}
+
+/// Whether `ext` may be a game's file ending: one word of 2–24 lowercase ASCII
+/// letters and digits, starting with a letter.
+pub fn valid_extension(ext: &str) -> bool {
+    (2..=24).contains(&ext.len()) && ext.starts_with(|c: char| c.is_ascii_lowercase()) && ext.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
 /// `[provenance]`: how the engine was made (optional).
@@ -754,8 +772,19 @@ impl GameDescriptor {
         if let Some(e) = self.texts().into_iter().find_map(|(field, t)| crate::text::check(&field, t)) {
             return bad(e);
         }
+        if let Some(r) = &self.replays {
+            if !valid_extension(&r.extension) {
+                return bad(format!("replays.extension {:?} must be one word of lowercase letters and digits, without the dot", r.extension));
+            }
+        }
         self.validate_provenance().map_err(|e| DescriptorError::Invalid(format!("{}: {e}", self.id)))?;
         self.validate_achievements().map_err(|e| DescriptorError::Invalid(format!("{}: {e}", self.id)))
+    }
+
+    /// The ending this game's recordings are written with (without the dot):
+    /// `[replays] extension`, else `wzreplay`.
+    pub fn replay_extension(&self) -> &str {
+        self.replays.as_ref().map_or(crate::replay::EXTENSION, |r| r.extension.as_str())
     }
 
     /// Every text that can come in several languages, with where it is.
@@ -1011,6 +1040,18 @@ mod tests {
         assert!(with("\"demo\"").is_err());
         assert!(with("\"gg.e.1demo\"").is_err());
         assert!(with("\"gg.e..demo\"").is_err());
+    }
+
+    #[test]
+    fn a_game_may_name_the_ending_of_its_recordings() {
+        let bare: GameDescriptor = toml::from_str(&valid("")).unwrap();
+        assert_eq!(bare.replay_extension(), "wzreplay");
+        let own: GameDescriptor = toml::from_str(&valid("[replays]\nextension = \"wuselreplay\"")).unwrap();
+        assert_eq!(own.replay_extension(), "wuselreplay");
+        assert!(check(&valid("[replays]\nextension = \"wuselreplay\"")).is_ok());
+        for bad in [".wuselreplay", "Wusel", "a", "wusel replay", "9lives", "wusel.replay"] {
+            assert!(check(&valid(&format!("[replays]\nextension = {bad:?}"))).is_err(), "{bad}");
+        }
     }
 
     #[test]

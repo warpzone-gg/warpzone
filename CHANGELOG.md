@@ -3,6 +3,28 @@
 Each version starts with what changed for players, in plain words; details for
 developers follow under `### Under the hood`.
 
+## 0.3.100
+
+- Replays: a game may give its recordings a file ending of its own (such as
+  `.wuselreplay`). The launcher lists those beside `.wzreplay` files, and opens
+  any recording it is started with, whatever its name.
+
+### Under the hood
+
+- Descriptor `[replays] extension` (one word, lowercase letters and digits):
+  the launcher lists `replays/<game>/` by it and by `.wzreplay`, and the server
+  names downloads (`GET /replays/{id}/file`) with it. Launchers before 0.3.100
+  get the descriptor without it.
+- warpzone-kit: `replay::set_extension`, `extension`, `local_files_ending`;
+  `new_local_file` writes the game's ending, `local_files` lists it and
+  `.wzreplay`. warpzone-protocol: `replay::EXTENSION`, `is_replay`,
+  `is_replay_file` (by the first bytes).
+- `GET /games` for old launchers: `provenance.sources` (0.3.98) and
+  `achievements.goal`/`series` (0.3.92) are now taken out of each game of the
+  list too, not only of a single game.
+- Guidelines: [file endings](docs/warpzone-game.md#file-endings) for
+  savegames, maps and recordings.
+
 ## 0.3.99
 
 - Games built before 0.3.98 that send files with a report find their way to

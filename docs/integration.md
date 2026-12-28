@@ -892,6 +892,12 @@ wz_replay_writer_end_tick(w, &game, seats);
 char *done = wz_replay_writer_finish(w);                 /* {"end_tick","duration_ticks"} */
 ```
 
+Name the file as you like: recordings are known by their first bytes. A game
+that gives them an ending of its own (`.wuselreplay`) names it in the
+descriptor's `[replays] extension`, writes new files into
+`<home>/replays/<game>/` with it, and keeps reading `.wzreplay` there
+([file endings](warpzone-game.md#file-endings)).
+
 For the lists of replays on the website and on a game's own site (0.3.94), put
 `"map"`, `"mode"` (the game's names, one line of up to 64 bytes) and the room's
 `"metadata"` in `header_json`, and upload with the winning seats:

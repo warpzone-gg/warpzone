@@ -538,7 +538,12 @@ What was earned goes out with the [sync journals](#sync-while-the-launcher-runs)
 The *Replays* tab lists, per game, the files on this computer and what the server has
 for the account: its uploads and public ranked replays. A file that cannot be read
 shows with the reason, and a file cut off by a crash says so and opens up to its last
-whole chunk.
+whole chunk. The files are those in `<data>/replays/<game>/` that end in `.wzreplay`
+or in the game's own ending (`[replays] extension`, e.g. `.wuselreplay`, 0.3.100).
+
+A recording is known by its first bytes, not its name (0.3.100): started with the path
+of one (`warpzone /path/to/match.wuselreplay`, also handed to a running launcher), the
+launcher opens it in this tab whatever its ending.
 
 Opening one needs no game. The page shows who played, for how long and with which
 build, a strip of the whole game, a chart per number the game declares in the replay's

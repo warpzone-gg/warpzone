@@ -307,6 +307,8 @@ fn main() {
                     a.open_invite(&room, secret, warpzone_core::launch::invite_spectates(x));
                 } else if replays::parse_link(x).is_some() {
                     a.open_replay_link(x);
+                } else if warpzone_protocol::replay::is_replay_file(std::path::Path::new(x)) {
+                    a.open_replay_file(x.into());
                 }
             }
             if let Some(dir) = shots {

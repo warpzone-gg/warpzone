@@ -846,7 +846,8 @@ same count to every level of a `series`.
 ## Replays
 
 A replay is a `.wzreplay` file: the game's inputs, keyframes of its state,
-checksums, and the stats and timeline the game declares. The format is in
+checksums, and the stats and timeline the game declares. A game may give the
+files an ending of its own ([below](#the-games-own-ending)). The format is in
 [`crates/kit/src/replay.rs`](../crates/kit/src/replay.rs). A game implements
 `ReplayGame` on its deterministic simulation (the same inputs give the same
 state on every machine and platform):
@@ -896,7 +897,7 @@ let header = ReplayHeader {
     stats: stats_schema(&["income", "army", "apm"]),
     ..Default::default()
 };
-let path = new_local_file(&header);    // <home>/replays/<game>/<started>.wzreplay
+let path = new_local_file(&header);    // <home>/replays/<game>/<started>.<extension()>
 let mut writer = ReplayWriter::create(&path, header, ReplayOptions::default(), &sim, Some(seats.state()))?;
 
 // Every tick:
@@ -970,6 +971,26 @@ had one; several players on a seat is archon mode. The players of the recording
 are gone: replays have no names to bring them back with. The new file stands on
 its own, and is not ranked, whatever the old one was. `parent` holds the replay's
 id on the server (`ResumeOptions::parent`), or else the old file's SHA-256.
+
+
+### The game's own ending
+
+Files are known by their first bytes (`WZREPLAY`), never by their name, so a
+game may name its recordings after itself (0.3.100;
+[file endings](warpzone-game.md#file-endings)):
+
+```rust
+warpzone_kit::replay::set_extension("wuselreplay")?;   // once, at start
+let path = new_local_file(&header);   // <home>/replays/<game>/<started>.wuselreplay
+let files = local_files(&game_id);    // .wuselreplay and .wzreplay, newest first
+```
+
+Without it the ending is `wzreplay` (`replay::EXTENSION`). Reading lists both
+endings, so files from before stay in the list. Name the same ending in the
+descriptor (`[replays] extension = "wuselreplay"`, [descriptors](descriptors.md#replays)):
+the launcher lists the files by it, and the server names downloads with it.
+`warpzone_protocol::replay::is_replay_file(path)` tells a recording from any
+other file. C games choose the path themselves (`wz_replay_writer_create`).
 
 ## Spectators
 
@@ -1086,4 +1107,4 @@ functions only.
 | `<home>/warp/handoff-<ts>.json` | `warp::switch_to` | players, devices, seats and room for the next game; older than a day: deleted |
 | `<home>/accounts/…` | warpzone-core | accounts, player settings, sync caches |
 | `<home>/accounts/<id>/achievements/<game>/journal.json` | `achievements` | what the account earned here, and what is not on the server yet |
-| `<home>/replays/<game>/*.wzreplay` | `replay` | replays on this machine (`replay::local_files`); their headers hold the names of who played |
+| `<home>/replays/<game>/*.wzreplay` (or the game's own ending) | `replay` | replays on this machine (`replay::local_files`); their headers hold the names of who played |

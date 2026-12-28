@@ -22,8 +22,12 @@
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-/// First bytes of every replay.
+/// First bytes of every replay. A replay is known by these, never by its name:
+/// a game may give its recordings an ending of its own (`[replays] extension`).
 pub const MAGIC: &[u8; 8] = b"WZREPLAY";
+/// The ending of a replay file unless the game names its own; files with it
+/// are always listed, whatever the game's own ending is.
+pub const EXTENSION: &str = "wzreplay";
 /// The framing and header version this code writes and reads.
 pub const FORMAT_VERSION: u32 = 1;
 /// Largest header accepted, bytes.
@@ -234,6 +238,17 @@ pub fn write_prefix<W: Write>(out: &mut W, header: &ReplayHeader) -> Result<(), 
     Ok(())
 }
 
+/// Whether these are the first bytes of a replay (at least [`MAGIC`]'s eight).
+pub fn is_replay(first_bytes: &[u8]) -> bool {
+    first_bytes.starts_with(MAGIC)
+}
+
+/// Whether the file at `path` is a replay, by its first bytes.
+pub fn is_replay_file(path: &std::path::Path) -> bool {
+    let mut magic = [0u8; 8];
+    std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut magic)).is_ok() && is_replay(&magic)
+}
+
 /// Read the framing and the header, leaving `input` at the first chunk. The
 /// header is parsed but not validated: see [`ReplayHeader::validate`].
 pub fn read_prefix<R: Read>(input: &mut R) -> Result<ReplayHeader, ReplayError> {
@@ -291,6 +306,20 @@ impl<W: Write> Write for Counted<'_, W> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_replay_is_known_by_its_first_bytes() {
+        let mut f = Vec::new();
+        write_prefix(&mut f, &ReplayHeader { game: "g".into(), ..Default::default() }).unwrap();
+        assert!(is_replay(&f) && !is_replay(b"WZREPL") && !is_replay(b"PK\x03\x04 not a replay"));
+        let dir = std::env::temp_dir().join(format!("wz-replay-magic-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (yes, no) = (dir.join("match.wuselreplay"), dir.join("other.wzreplay"));
+        std::fs::write(&yes, &f).unwrap();
+        std::fs::write(&no, b"hello").unwrap();
+        assert!(is_replay_file(&yes) && !is_replay_file(&no) && !is_replay_file(&dir.join("missing")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     fn header() -> ReplayHeader {
         ReplayHeader {

@@ -266,6 +266,23 @@ loads_active = false      # the game loads <home>/mods/<game>/active.lock.json i
 
 See [mods.md](mods.md).
 
+## `[replays]`
+
+```toml
+[replays]
+extension = "wuselreplay"   # the game's own ending for its recordings, without the dot
+```
+
+Optional (0.3.100). The game writes its recordings with this ending
+([kit](kit.md#the-games-own-ending)); the launcher lists files in
+`replays/<game>/` that end in it **and** in `.wzreplay`, so older ones stay in
+the list, and the server names a downloaded replay with it. One word of 2–24
+lowercase letters and digits, starting with a letter; it should name the game
+and be used by nothing else ([file endings](warpzone-game.md#file-endings)).
+Recordings are known by their first bytes, so the ending is only for people
+and for the system's file associations. Launchers before 0.3.100 get the
+descriptor without it.
+
 ## `[[data]]` — original game files
 
 For engines and ports that need the player's own copy of a game. The launcher

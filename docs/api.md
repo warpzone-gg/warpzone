@@ -446,7 +446,7 @@ characters: `/replays/{id}` with 64 is a [leaderboard file](#leaderboards).
 | POST | `/games/{game}/replays?duration_ticks=&winner=` | 👤 | upload; body = the `.wzreplay` file → `ReplayInfo`. The same file again answers with the same replay. Guests of other servers get `403`. `winner` (0.3.94): the winning seats, comma-separated (`0,2`), seats of the header (`400` otherwise) |
 | GET | `/games/{game}/replays?before=&limit=` | optional | yours (uploaded, or you played), plus public ranked ones: `[ReplayInfo]`, newest first; `limit` 1 to 200 (100), `before` = `created` of the last one seen |
 | GET | `/replays/{id}?token=` | optional | `ReplayInfo`: for its players, with the share token, or if ranked; `404` for anybody else |
-| GET | `/replays/{id}/file?token=` | optional | the file, with participants stripped (`x-warpzone-sha256`), under the same rule |
+| GET | `/replays/{id}/file?token=` | optional | the file, with participants stripped (`x-warpzone-sha256`), under the same rule; its download name ends in the game's `[replays] extension` (0.3.100), else `.wzreplay` |
 | POST | `/replays/{id}/share` | 👤 player | `{"revoke"?: bool}` → `{"token"}`, `null` after revoking. Any player of the match; one token per replay, so a second call returns the same one |
 | DELETE | `/replays/{id}` | 👤 uploader or ⚖ | delete it |
 

@@ -414,6 +414,33 @@ numbers from the sources), [`packaging/warpzone/wusel-engine.toml`](https://gith
 (descriptor), [`.github/scripts/publish-warpzone.sh`](https://github.com/wusel-engine/wusel-engine/blob/main/.github/scripts/publish-warpzone.sh)
 (publishing with the files at GitHub).
 
+### File endings
+
+A player should see which game a file belongs to, and a double click should open
+it there (2026-12-28):
+
+* Savegames, maps and recordings have endings that **name the game**: one word,
+  not an ending somebody else uses (`.wuselsave`, `.wuselmap`, `.wuselreplay`).
+  Warpzone's own recordings may carry the game's ending
+  ([`[replays] extension`](descriptors.md#replays), [kit](kit.md#the-games-own-ending));
+  the launcher lists those and `.wzreplay`.
+* Know a file by its **first bytes**, not by its name, so a renamed or
+  downloaded file still opens.
+* A game that changes an ending **renames its older files once**, never
+  overwrites a file in doing so (a name already taken gets a number), and goes
+  on opening the old endings.
+* On Windows and Linux the game's installer **registers the endings for the
+  player only** — `HKCU\Software\Classes` on Windows, `~/.local/share/mime`
+  and a `.desktop` file on Linux, never system-wide — and removes them again
+  when the game is uninstalled.
+* A double click while the game is running hands the file to the running game
+  instead of starting a second one.
+
+Wusel Engine does all of this: `crates/wusel-engine/src/savegame.rs` and
+`replay.rs` (known by content, renaming), `crates/wusel-setup/src/windows.rs`
+and `desktop.rs` (registration), `crates/wusel-engine/src/home/opened.rs` (a
+second start hands the file over).
+
 ### Chat
 
 Warpzone itself has no chat. A game may offer free text between people who

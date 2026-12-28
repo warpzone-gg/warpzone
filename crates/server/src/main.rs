@@ -209,13 +209,24 @@ fn for_client(headers: &HeaderMap, mut v: serde_json::Value) -> serde_json::Valu
     let Some(version) = client_version(headers) else {
         return v;
     };
+    // The list (`/games`): each game on its own, so the steps below that look
+    // at one game's fields see them.
+    if let serde_json::Value::Array(list) = v {
+        return serde_json::Value::Array(list.into_iter().map(|g| for_client(headers, g)).collect());
+    }
     let before = |minor: u64, patch: u64| version < semver::Version::new(0, minor, patch);
     // 0.1.2 added local_players, data.optional and tier0.relaunch_linger; 0.1.3
     // data.fetch and steamgriddb; 0.1.12 features (whose own keys are open-ended
     // from then on); 0.2.1 provenance and achievements; 0.3.1 install.hosted;
     // 0.3.6 data.android_zip; 0.3.7 tile; 0.3.28 data.copy; 0.3.35
     // achievements.scope; 0.3.83 plays; 0.3.87 the `<text>_i18n` maps; 0.3.92
-    // achievements.goal and .series; 0.3.98 provenance.sources.
+    // achievements.goal and .series; 0.3.98 provenance.sources; 0.3.100 replays.
+    if !before(3, 100) {
+        return v;
+    }
+    if let Some(g) = v.as_object_mut() {
+        g.remove("replays");
+    }
     if !before(3, 98) {
         return v;
     }
@@ -791,6 +802,14 @@ mod tests {
         let levels = serde_json::json!({ "id": "g", "achievements": [{ "id": "a", "goal": 10, "series": "wins" }] });
         assert_eq!(for_client(&ua("warpzone-core/0.3.91"), levels.clone()), serde_json::json!({ "id": "g", "achievements": [{ "id": "a" }] }));
         assert_eq!(for_client(&ua("warpzone-core/0.3.92"), levels.clone()), levels);
+        // replays (the game's own ending) arrived with 0.3.100.
+        let ending = serde_json::json!({ "id": "g", "replays": { "extension": "wuselreplay" } });
+        assert_eq!(for_client(&ua("warpzone-core/0.3.99"), ending.clone()), serde_json::json!({ "id": "g" }));
+        assert_eq!(for_client(&ua("warpzone-core/0.3.100"), ending.clone()), ending);
+        // The list gets the same as one game (before 0.3.100 the steps for
+        // 0.3.92 and 0.3.98 missed it).
+        let list = serde_json::json!([ending.clone(), levels.clone()]);
+        assert_eq!(for_client(&ua("warpzone-core/0.3.91"), list), serde_json::json!([{ "id": "g" }, { "id": "g", "achievements": [{ "id": "a" }] }]));
         // plays arrived with 0.3.83.
         let plays = serde_json::json!({ "id": "g", "plays": "Some Game" });
         assert_eq!(for_client(&ua("warpzone-core/0.3.82"), plays.clone()), serde_json::json!({ "id": "g" }));

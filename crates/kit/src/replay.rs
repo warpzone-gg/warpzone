@@ -50,8 +50,9 @@ use warpzone_protocol::replay;
 
 pub use warpzone_protocol::replay::{ReplayError, ReplayHeader, ReplayParent, ReplayParticipant, ReplaySeat, ReplayStat};
 
-/// File name extension of a replay.
-pub const EXTENSION: &str = "wzreplay";
+/// File name extension of a replay unless the game names its own
+/// ([`set_extension`]). Files with it are always listed.
+pub const EXTENSION: &str = replay::EXTENSION;
 /// Keyframes come this often by default, in seconds of game time.
 pub const KEYFRAME_SECONDS: u32 = 30;
 /// Bytes before a chunk's frame.
@@ -333,26 +334,61 @@ pub fn local_dir(game: &str) -> PathBuf {
     warpzone_core::paths::home().join("replays").join(game)
 }
 
-/// A new file in [`local_dir`] for a game with this header.
+static GAME_EXTENSION: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// Give this game's recordings an ending of its own (`wuselreplay`, without the
+/// dot): [`new_local_file`] writes it and [`local_files`] lists it beside
+/// `.wzreplay`, so older files stay in the list. Set it once at start, before
+/// recording; name the same ending in the descriptor (`[replays] extension`)
+/// so the launcher lists the files too. Refused unless it is one word of
+/// lowercase letters and digits.
+pub fn set_extension(ext: &str) -> crate::Result<()> {
+    if !warpzone_protocol::descriptor::valid_extension(ext) {
+        return Err(crate::Error::Invalid(format!("replay ending {ext:?}: one word of lowercase letters and digits, without the dot")));
+    }
+    *GAME_EXTENSION.write().unwrap_or_else(|e| e.into_inner()) = Some(ext.to_string());
+    Ok(())
+}
+
+/// The ending new recordings get: the game's own ([`set_extension`]) or `wzreplay`.
+pub fn extension() -> String {
+    GAME_EXTENSION.read().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| EXTENSION.to_string())
+}
+
+/// A new file in [`local_dir`] for a game with this header, with [`extension`].
 pub fn new_local_file(header: &ReplayHeader) -> PathBuf {
     let dir = local_dir(&header.game);
-    let mut path = dir.join(format!("{}.{EXTENSION}", header.started));
+    let ext = extension();
+    let mut path = dir.join(format!("{}.{ext}", header.started));
     let mut n = 1;
     while path.exists() {
-        path = dir.join(format!("{}-{n}.{EXTENSION}", header.started));
+        path = dir.join(format!("{}-{n}.{ext}", header.started));
         n += 1;
     }
     path
 }
 
-/// The replays of a game on this machine, newest first.
+/// The replays of a game on this machine, newest first: files ending in
+/// [`extension`] or `.wzreplay`.
 pub fn local_files(game: &str) -> Vec<PathBuf> {
-    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(local_dir(game))
+    local_files_ending(game, &extension())
+}
+
+/// The replays of a game on this machine, newest first: files ending in `ext`
+/// or `.wzreplay` (the launcher passes the descriptor's `[replays] extension`).
+/// Whether one really is a replay is up to its first bytes
+/// ([`warpzone_protocol::replay::is_replay_file`]), not its name.
+pub fn local_files_ending(game: &str, ext: &str) -> Vec<PathBuf> {
+    files_ending(&local_dir(game), ext)
+}
+
+fn files_ending(dir: &Path, ext: &str) -> Vec<PathBuf> {
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == EXTENSION))
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == EXTENSION || e == ext))
         .map(|p| (std::fs::metadata(&p).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), p))
         .collect();
     files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
@@ -1828,6 +1864,24 @@ pub(crate) mod tests {
         w.finish().unwrap();
         let r = ReplayReader::open(&path).unwrap();
         assert_eq!(r.duration_ticks(), 25);
+    }
+
+    #[test]
+    fn the_game_s_own_ending_and_wzreplay_are_both_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        for f in ["a.wzreplay", "b.wuselreplay", "c.wuselsave", "d.txt"] {
+            std::fs::write(dir.path().join(f), b"x").unwrap();
+        }
+        std::fs::create_dir(dir.path().join("e.wzreplay")).unwrap();
+        let names = |ext: &str| {
+            let mut v: Vec<String> = files_ending(dir.path(), ext).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(names("wuselreplay"), ["a.wzreplay", "b.wuselreplay"]);
+        assert_eq!(names(EXTENSION), ["a.wzreplay"]);
+        assert!(set_extension(".wuselreplay").is_err() && set_extension("Wusel Replay").is_err());
+        assert_eq!(extension(), EXTENSION);
     }
 
     #[test]
